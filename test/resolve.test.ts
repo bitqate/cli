@@ -117,16 +117,46 @@ describe('resolveOption', () => {
   }
   test('matches id, name or nickname case-insensitively', async () => {
     const { resolveOption } = await import('../src/core/resolve');
-    expect(await resolveOption(ctx(nodes), ['vm-nodes'], 'n1', ['id'], 'node')).toBe('n1');
-    expect(await resolveOption(ctx(nodes), ['vm-nodes'], 'Montreal', ['nickname'], 'node')).toBe('n1');
-    expect(await resolveOption(ctx(nodes), ['vm-nodes'], 'cologix mtl2', ['name'], 'node')).toBe('n1');
+    expect(
+      await resolveOption(ctx(nodes), ['vm-nodes'], 'n1', ['id'], 'node'),
+    ).toBe('n1');
+    expect(
+      await resolveOption(
+        ctx(nodes),
+        ['vm-nodes'],
+        'Montreal',
+        ['nickname'],
+        'node',
+      ),
+    ).toBe('n1');
+    expect(
+      await resolveOption(
+        ctx(nodes),
+        ['vm-nodes'],
+        'cologix mtl2',
+        ['name'],
+        'node',
+      ),
+    ).toBe('n1');
   });
   test('zero or several matches give a usage error listing choices', async () => {
     const { resolveOption } = await import('../src/core/resolve');
-    const e1 = await resolveOption(ctx(nodes), ['vm-nodes'], 'nowhere', ['name'], 'node').catch((e) => e);
+    const e1 = await resolveOption(
+      ctx(nodes),
+      ['vm-nodes'],
+      'nowhere',
+      ['name'],
+      'node',
+    ).catch((e) => e);
     expect(e1.code).toBe('usage');
     expect(e1.message).toContain('Cologix');
-    const both = await resolveOption(ctx(nodes), ['vm-nodes'], 'ovh grav', ['name', 'nickname'], 'node').catch((e) => e);
+    const both = await resolveOption(
+      ctx(nodes),
+      ['vm-nodes'],
+      'ovh grav',
+      ['name', 'nickname'],
+      'node',
+    ).catch((e) => e);
     expect(both).toBe('n2');
   });
 });

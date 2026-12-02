@@ -112,13 +112,16 @@ export async function resolveOption(
   const pool = filter ? items.filter(filter) : items;
   const lower = ref.toLowerCase();
   const matches = pool.filter((i) =>
-    fields.some(
-      (f) => String(i[f] ?? '').toLowerCase() === lower,
-    ),
+    fields.some((f) => String(i[f] ?? '').toLowerCase() === lower),
   );
   if (matches.length === 1) return matches[0].id;
   const choices = pool
-    .map((i) => fields.map((f) => i[f]).filter(Boolean).join(' / '))
+    .map((i) =>
+      fields
+        .map((f) => i[f])
+        .filter(Boolean)
+        .join(' / '),
+    )
     .slice(0, 12)
     .join(', ');
   throw new CliError(

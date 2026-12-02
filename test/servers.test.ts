@@ -6,9 +6,7 @@ import '../src/commands/servers';
 const theme = makeTheme(0, true);
 const SRV_ID = 'aa11bb22-0000-0000-0000-000000000000';
 
-const createCmd = commands.find(
-  (c) => c.path.join(' ') === 'servers create',
-)!;
+const createCmd = commands.find((c) => c.path.join(' ') === 'servers create')!;
 
 function createCtx(extraFlags: Record<string, any> = {}) {
   const gets: string[][] = [];

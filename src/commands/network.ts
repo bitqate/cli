@@ -229,12 +229,10 @@ async function interactiveResolvers(ctx: RunContext, id: string, ips: IpRow[]) {
     nameservers = parseResolvers(raw);
   } else nameservers = choice;
   await task('Saving DNS resolvers', theme, () =>
-    ctx
-      .api()
-      .put(['vms', id, 'networking', 'dns'], {
-        address: ip.address,
-        nameservers,
-      }),
+    ctx.api().put(['vms', id, 'networking', 'dns'], {
+      address: ip.address,
+      nameservers,
+    }),
   );
   say(
     check(
@@ -323,11 +321,9 @@ async function interactiveIpv6(ctx: RunContext, id: string, ips: IpRow[]) {
     if (action === 'back') return;
     if (action === 'add') {
       const resp = await task('Adding an IPv6 address', theme, () =>
-        ctx
-          .api()
-          .post(['vms', id, 'networking', 'ipv6', 'addresses'], {
-            block: blockAddr,
-          }),
+        ctx.api().post(['vms', id, 'networking', 'ipv6', 'addresses'], {
+          block: blockAddr,
+        }),
       );
       const addr = resp?.address?.address;
       say(check(theme, `Added ${sanitize(String(addr ?? 'an address'))}`));
