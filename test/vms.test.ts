@@ -72,19 +72,16 @@ describe('vms create', () => {
     expect(result.data.status).toBe('creating');
     expect(gets.some((s) => s[0] === 'vms' && s[1] === VM_ID)).toBe(false);
     const out = lines(result, ctx.io);
-    expect(out).toContain(
-      'VM f1de2391 is now being created · 203.0.113.10',
-    );
+    expect(out).toContain('VM f1de2391 is now being created · 203.0.113.10');
     expect(out).toContain("You can't SSH in or manage it until it's done.");
     expect(out).toContain('Check progress with bitqate vms get f1de2391');
     expect(out).not.toContain('pending');
   });
 
   test('uses the chosen name in follow-up hints', async () => {
-    const { ctx } = createCtx(
-      () => ({ id: VM_ID, status: 'creating' }),
-      { name: 'web-1' },
-    );
+    const { ctx } = createCtx(() => ({ id: VM_ID, status: 'creating' }), {
+      name: 'web-1',
+    });
     const result = await createCmd.run(ctx);
     const out = lines(result, ctx.io);
     expect(out).toContain('web-1 is now being created');
@@ -177,8 +174,10 @@ describe('vms get', () => {
   test('hides the ssh hint while the VM is being created', async () => {
     const ctx = getCtx({ id: VM_ID, name: 'pending', status: 'creating' });
     const result = await getCmd.run(ctx);
-    const hints = (result.render!(result.data, ctx.io) as any).detail
-      .hints as [string, string][];
+    const hints = (result.render!(result.data, ctx.io) as any).detail.hints as [
+      string,
+      string,
+    ][];
     expect(hints.some(([cmd]) => cmd.includes('vms ssh'))).toBe(false);
     expect(hints.some(([cmd]) => cmd.includes('open'))).toBe(true);
   });
@@ -186,8 +185,10 @@ describe('vms get', () => {
   test('shows the ssh hint once the VM is running', async () => {
     const ctx = getCtx({ id: VM_ID, name: 'web-1', status: 'running' });
     const result = await getCmd.run(ctx);
-    const hints = (result.render!(result.data, ctx.io) as any).detail
-      .hints as [string, string][];
+    const hints = (result.render!(result.data, ctx.io) as any).detail.hints as [
+      string,
+      string,
+    ][];
     expect(hints.some(([cmd]) => cmd.includes('vms ssh'))).toBe(true);
   });
 });

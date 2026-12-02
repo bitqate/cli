@@ -84,14 +84,11 @@ describe('the API URL is never user-overridable', () => {
 
   test('BITQATE_API_URL is ignored and never receives the token', async () => {
     trapHits = 0;
-    const r = await runCli(
-      ['vms', 'delete', UUID, '--yes', '--dry-run'],
-      {
-        BITQATE_CONFIG_DIR: freshDir(),
-        BITQATE_API_URL: trap,
-        BITQATE_TOKEN: TOKEN,
-      },
-    );
+    const r = await runCli(['vms', 'delete', UUID, '--yes', '--dry-run'], {
+      BITQATE_CONFIG_DIR: freshDir(),
+      BITQATE_API_URL: trap,
+      BITQATE_TOKEN: TOKEN,
+    });
     expect(r.code).toBe(0);
     expect(r.out).toBe(`DELETE https://api.bitqate.com/v1/vms/${UUID}\n`);
     expect(trapHits).toBe(0);
@@ -109,10 +106,9 @@ describe('the API URL is never user-overridable', () => {
       }),
       { mode: 0o600 },
     );
-    const r = await runCli(
-      ['vms', 'delete', UUID, '--yes', '--dry-run'],
-      { BITQATE_CONFIG_DIR: dir },
-    );
+    const r = await runCli(['vms', 'delete', UUID, '--yes', '--dry-run'], {
+      BITQATE_CONFIG_DIR: dir,
+    });
     expect(r.code).toBe(0);
     expect(r.out).toBe(`DELETE https://api.bitqate.com/v1/vms/${UUID}\n`);
     expect(trapHits).toBe(0);

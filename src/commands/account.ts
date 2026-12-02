@@ -44,7 +44,11 @@ register({
       data,
       render: (rows: any[]) => {
         if (!rows.length)
-          return { lines: ['No workspaces yet. Create one at https://portal.bitqate.com/workspaces.'] };
+          return {
+            lines: [
+              'No workspaces yet. Create one at https://portal.bitqate.com/workspaces.',
+            ],
+          };
         return {
           table: {
             columns: [

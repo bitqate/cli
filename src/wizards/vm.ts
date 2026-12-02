@@ -261,7 +261,12 @@ export async function vmWizard(ctx: RunContext): Promise<any> {
     account?.balance ?? null,
   );
 
-  await confirmCreate(theme, 'VM', monthly, ctx.io.yes || !!ctx.flags['dry-run']);
+  await confirmCreate(
+    theme,
+    'VM',
+    monthly,
+    ctx.io.yes || !!ctx.flags['dry-run'],
+  );
 
   const body: Record<string, unknown> = {
     pve_node_id: node,
