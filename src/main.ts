@@ -28,6 +28,7 @@ import { money } from './ui/format';
 import { detectLevel, makeTheme, useUnicode } from './ui/theme';
 import pkg from '../package.json';
 import { engageInputGuard, releaseInputGuard } from './ui/input-guard';
+import { besideMark, compactHeader, markFits, titleLine } from './ui/logo';
 import { interactiveLogin } from './commands/auth';
 
 import './commands/auth';
@@ -76,25 +77,28 @@ async function rootScreen(io: {
 }): Promise<number> {
   const theme = makeTheme(detectLevel(process.stdout), useUnicode());
   const width = process.stdout.columns ?? 80;
-  const title = `${theme.paint('strong', 'bitqate')}  ${theme.paint('muted', 'Deployments you can trust.')}`;
-  const plain = 'bitqate  Deployments you can trust.';
-  const ver = `v${pkg.version}`;
-  const pad = Math.max(1, width - plain.length - ver.length);
-  process.stdout.write(
-    `${title}${' '.repeat(pad)}${theme.paint('muted', ver)}\n\n`,
-  );
+  const tagline = 'Deployments you can trust.';
+  const version = `v${pkg.version}`;
+  const tty = !!process.stdout.isTTY;
 
-  if (io.help) {
-    process.stdout.write(`${rootHelp(theme)}\n`);
-    return 0;
+  if (io.help || !tty || !markFits(width)) {
+    process.stdout.write(
+      `${compactHeader(theme, { tagline, version, width })}\n\n`,
+    );
+    if (io.help) {
+      process.stdout.write(`${rootHelp(theme)}\n`);
+      return 0;
+    }
   }
 
   const { token } = resolveAuth(loadConfig(), {});
   const apiToken = token && isApiTokenFormat(token) ? token : null;
-  if (process.stdout.isTTY) {
+  const info: string[] = [];
+  if (tty) {
     if (!apiToken) {
-      process.stdout.write(
-        `  You're not logged in. Run ${theme.paint('strong', 'bitqate login')} to get started.\n\n`,
+      info.push(
+        `${theme.paint('warning', theme.glyph('dot'))} Not logged in`,
+        `${theme.paint('muted', 'Run')} ${theme.paint('brand', 'bitqate login')} ${theme.paint('muted', 'to get started')}`,
       );
     } else {
       try {
@@ -109,13 +113,15 @@ async function rootScreen(io: {
           grab(client.get(['vms'])),
           grab(client.get(['servers'])),
         ]);
+        const row = (label: string, value: string) =>
+          `${theme.paint('muted', label.padEnd(9))}${value}`;
         if (account?.account) {
           const a = account.account;
-          const left = `${a.username ?? ''} · ${a.email ?? ''}`;
-          const right = `Balance ${money(a.balance ?? 0)}`;
-          const gap = Math.max(1, 32 - left.length);
-          process.stdout.write(
-            `  ${theme.paint('strong', left)}${' '.repeat(gap)}${right}\n`,
+          if (a.username)
+            info.push(row('User', theme.paint('strong', a.username)));
+          if (a.email) info.push(row('Email', a.email));
+          info.push(
+            row('Balance', theme.paint('strong', money(a.balance ?? 0))),
           );
         }
         const stateLine = (
@@ -128,17 +134,31 @@ async function rootScreen(io: {
             ['running', 'online', 'active'].includes(x.status),
           ).length;
           const tone = active ? 'success' : 'muted';
-          process.stdout.write(
-            `  ${theme.paint('muted', label.padEnd(9))} ${theme.paint(tone, `${active} ${word}`)}\n`,
+          const total = items.length
+            ? theme.paint('muted', ` of ${items.length}`)
+            : '';
+          info.push(
+            row(
+              label,
+              `${theme.paint(tone, theme.glyph('dot'))} ${active}${total} ${word}`,
+            ),
           );
         };
         stateLine('VMs', vms?.vms ?? null, 'running');
         stateLine('Servers', servers?.servers ?? null, 'online');
-        process.stdout.write('\n');
-      } catch {
-        process.stdout.write('\n');
-      }
+      } catch {}
     }
+  }
+
+  if (tty && markFits(width)) {
+    const head = [
+      titleLine(theme, { name: 'bitqate', version }),
+      theme.paint('muted', tagline),
+    ];
+    const body = info.length ? [...head, '', ...info] : head;
+    process.stdout.write(`\n${besideMark(theme, body)}\n\n`);
+  } else if (info.length) {
+    process.stdout.write(`${info.map((l) => `  ${l}`).join('\n')}\n\n`);
   }
   process.stdout.write(`${rootOverview(theme, !!apiToken)}\n`);
   return 0;

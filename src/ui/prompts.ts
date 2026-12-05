@@ -1,6 +1,6 @@
 import type { Readable, Writable } from 'node:stream';
 import { CliError } from '../core/errors';
-import type { Theme } from './theme';
+import type { Theme, Tone } from './theme';
 import { claimInput, guardEngaged } from './input-guard';
 
 export type Key =
@@ -209,8 +209,7 @@ export function select<T>(opts: SelectOpts<T>, theme: Theme): Promise<T> {
         )
       : opts.options;
 
-  const paint = (t: 'muted' | 'strong' | 'success' | 'danger', s: string) =>
-    theme.paint(t, s);
+  const paint = (t: Tone, s: string) => theme.paint(t, s);
   const pointer = theme.glyph('pointer');
 
   const rows = () => {
@@ -218,7 +217,7 @@ export function select<T>(opts: SelectOpts<T>, theme: Theme): Promise<T> {
     const q = filterable
       ? ` ${paint('muted', `(${filter || 'type to filter'})`)}`
       : '';
-    const lines = [`${paint('strong', '?')} ${opts.message}${q}`];
+    const lines = [`${paint('brand', '?')} ${opts.message}${q}`];
     const visible = list.slice(offset, offset + 8);
     const hintAt = Math.max(...visible.map((o) => o.label.length), 0) + 4;
     visible.forEach((o, i) => {
@@ -229,7 +228,7 @@ export function select<T>(opts: SelectOpts<T>, theme: Theme): Promise<T> {
           paint('muted', o.hint!)
         : '';
       lines.push(
-        `${active ? paint('success', pointer) : ' '} ${o.label}${hint}`,
+        `${active ? paint('brand', pointer) : ' '} ${active ? paint('strong', o.label) : o.label}${hint}`,
       );
     });
     if (!list.length) lines.push(`  ${paint('muted', 'no matches')}`);
@@ -304,7 +303,7 @@ export function text(
 
   const rows = () => {
     const def = opts.default ? ` ${paint('muted', `(${opts.default})`)}` : '';
-    const lines = [`${paint('strong', '?')} ${opts.message}${def} ${value}`];
+    const lines = [`${paint('brand', '?')} ${opts.message}${def} ${value}`];
     if (error)
       lines.push(
         `  ${paint('danger', theme.glyph('bang'))} ${paint('danger', error)}`,
@@ -364,7 +363,7 @@ export function confirm(
   const paint = theme.paint.bind(theme);
   const suffix = opts.default === false ? '[y/N]' : '[Y/n]';
   io.output.write(
-    `${paint('strong', '?')} ${opts.message} ${paint('muted', suffix)} `,
+    `${paint('brand', '?')} ${opts.message} ${paint('muted', suffix)} `,
   );
   let done!: (v: boolean) => void;
   let fail!: (e: Error) => void;
@@ -412,10 +411,10 @@ export function password(
   let value = '';
   const render = () => {
     io.output.write(
-      `\r\x1b[K${paint('strong', '?')} ${opts.message} ${theme.glyph('bullet').repeat(value.length)}`,
+      `\r\x1b[K${paint('brand', '?')} ${opts.message} ${theme.glyph('bullet').repeat(value.length)}`,
     );
   };
-  io.output.write(`${paint('strong', '?')} ${opts.message} `);
+  io.output.write(`${paint('brand', '?')} ${opts.message} `);
   let done!: (v: string) => void;
   let fail!: (e: Error) => void;
   const result = new Promise<string>((resolve, reject) => {

@@ -62,10 +62,19 @@ const GLOBAL_FLAGS_LIST: [string, string][] = [
   ['--help, -h', 'Show help'],
 ];
 
+function heading(theme: Theme, s: string): string {
+  return theme.paint('strong', theme.paint('brand', s));
+}
+
+function footer(theme: Theme, cmd: string): string {
+  return `${theme.paint('muted', 'Run')} ${theme.paint('brand', cmd)} ${theme.paint('muted', 'for details.')}`;
+}
+
 function globalFlagsBlock(theme: Theme): string[] {
   const w = Math.max(...GLOBAL_FLAGS_LIST.map(([n]) => n.length));
   return GLOBAL_FLAGS_LIST.map(
-    ([n, d]) => `  ${n.padEnd(w)}  ${theme.paint('muted', d)}`,
+    ([n, d]) =>
+      `  ${theme.paint('strong', n.padEnd(w))}  ${theme.paint('muted', d)}`,
   );
 }
 
@@ -82,13 +91,15 @@ export function rootHelp(theme: Theme): string {
     ...ROOT_SECTIONS.flatMap(([, items]) => items.map(([n]) => n.length)),
   );
   for (const [section, items] of ROOT_SECTIONS) {
-    lines.push(theme.paint('muted', section));
+    lines.push(heading(theme, section));
     for (const [n, d] of items)
-      lines.push(`  ${theme.paint('strong', n.padEnd(w))}  ${d}`);
+      lines.push(
+        `  ${theme.paint('strong', n.padEnd(w))}  ${theme.paint('muted', d)}`,
+      );
     lines.push('');
   }
-  lines.push(theme.paint('muted', 'Flags'), ...globalFlagsBlock(theme), '');
-  lines.push(theme.paint('muted', 'Examples'));
+  lines.push(heading(theme, 'Flags'), ...globalFlagsBlock(theme), '');
+  lines.push(heading(theme, 'Examples'));
   for (const e of [
     'bitqate login',
     'bitqate deploy',
@@ -96,11 +107,11 @@ export function rootHelp(theme: Theme): string {
     'bitqate vms create',
     'bitqate vms network dizzy-puma',
   ])
-    lines.push(`  ${e}`);
+    lines.push(`  ${theme.paint('muted', '$')} ${e}`);
   lines.push(
     '',
-    'Run bitqate <command> --help for details.',
-    `  ${theme.paint('muted', 'Docs')}  ${DOCS}`,
+    footer(theme, 'bitqate <command> --help'),
+    `${theme.paint('muted', 'Docs')} ${theme.paint('brand', DOCS)}`,
   );
   return lines.join('\n');
 }
@@ -117,12 +128,18 @@ export function rootOverview(theme: Theme, loggedIn: boolean): string {
     ? OVERVIEW
     : [['login', 'Log in through your browser'], ...OVERVIEW];
   const w = Math.max(...items.map(([n]) => n.length));
-  return [
-    ...items.map(([n, d]) => `  ${theme.paint('strong', n.padEnd(w))}  ${d}`),
+  const pointer = theme.paint('brand', theme.glyph('pointer'));
+  const lines = [
+    heading(theme, loggedIn ? 'Commands' : 'Get started'),
+    ...items.map(
+      ([n, d]) =>
+        `  ${pointer} ${theme.paint('strong', n.padEnd(w))}  ${theme.paint('muted', d)}`,
+    ),
     '',
-    `Run ${theme.paint('strong', 'bitqate -h')} for all commands and flags.`,
-    `  ${theme.paint('muted', 'Docs')}  ${DOCS}`,
-  ].join('\n');
+    `${theme.paint('muted', 'Run')} ${theme.paint('brand', 'bitqate -h')} ${theme.paint('muted', 'for all commands and flags.')}`,
+    `${theme.paint('muted', 'Docs')} ${theme.paint('brand', DOCS)}`,
+  ];
+  return lines.map((l) => (l ? `  ${l}` : l)).join('\n');
 }
 
 const GROUP_SECTIONS: Record<string, [string, string[]][]> = {
@@ -223,8 +240,11 @@ export function groupHelp(path: string[], theme: Theme): string {
 
   const lines: string[] = [];
   if (g?.summary) lines.push(g.summary, '');
-  lines.push(theme.paint('muted', 'Usage'));
-  lines.push(`  bitqate ${key} <command> [flags]`, '');
+  lines.push(heading(theme, 'Usage'));
+  lines.push(
+    `  bitqate ${key} ${theme.paint('muted', '<command> [flags]')}`,
+    '',
+  );
   const printed = new Set<string>();
   const sectionItems: [string, Command[]][] = [];
   const rest: Command[] = [];
@@ -259,19 +279,19 @@ export function groupHelp(path: string[], theme: Theme): string {
     const name = c.path.slice(path.length).join(' ');
     const tag = tagsColumn(c);
     const left = `  ${name.padEnd(nameW)}  ${c.summary}`;
-    return tag ? left.padEnd(leftW + 2) + theme.paint('muted', tag) : left;
+    const styled = `  ${theme.paint('strong', name.padEnd(nameW))}  ${theme.paint('muted', c.summary)}`;
+    if (!tag) return styled;
+    const tone = c.destructive ? 'danger' : 'warning';
+    return `${styled}${' '.repeat(Math.max(2, leftW + 2 - left.length))}${theme.paint(tone, tag)}`;
   };
   for (const [section, items] of sectionItems) {
-    lines.push(theme.paint('muted', section));
+    lines.push(heading(theme, section));
     for (const c of items) lines.push(render(c));
     lines.push('');
   }
   for (const c of rest) lines.push(render(c));
   if (lines[lines.length - 1] === '') lines.pop();
-  lines.push(
-    '',
-    theme.paint('muted', `Run bitqate ${key} <command> --help for details.`),
-  );
+  lines.push('', footer(theme, `bitqate ${key} <command> --help`));
   return lines.join('\n');
 }
 
@@ -286,21 +306,26 @@ export function commandUsage(cmd: Command): string {
 export function commandHelp(cmd: Command, theme: Theme): string {
   const lines: string[] = [cmd.summary, ''];
   if (cmd.description) lines.push(cmd.description, '');
-  lines.push(theme.paint('muted', 'Usage'), `  ${commandUsage(cmd)}`);
+  const usage = commandUsage(cmd);
+  const head = ['bitqate', ...cmd.path].join(' ');
+  lines.push(
+    heading(theme, 'Usage'),
+    `  ${head}${theme.paint('muted', usage.slice(head.length))}`,
+  );
   if (cmd.interactive)
     lines.push(
       '',
       `  ${theme.paint('muted', 'Runs interactively when flags are omitted on a terminal.')}`,
     );
   if (cmd.args.length) {
-    lines.push('', theme.paint('muted', 'Arguments'));
+    lines.push('', heading(theme, 'Arguments'));
     const w = Math.max(...cmd.args.map((a) => a.name.length));
     for (const a of cmd.args)
       lines.push(`  ${a.name.padEnd(w)}  ${a.description ?? ''}`.trimEnd());
   }
   const flags = Object.entries(cmd.flags);
   if (flags.length) {
-    lines.push('', theme.paint('muted', 'Flags'));
+    lines.push('', heading(theme, 'Flags'));
     const names = flags.map(([n, s]) =>
       s.type === 'string' ? `--${n} <${s.placeholder ?? 'value'}>` : `--${n}`,
     );
@@ -310,20 +335,19 @@ export function commandHelp(cmd: Command, theme: Theme): string {
       if (s.required) bits.push('required');
       if (s.multiple) bits.push('repeatable');
       if (s.short) bits.push(`-${s.short}`);
-      lines.push(`  ${names[i].padEnd(w)}  ${bits.join(' · ')}`);
+      lines.push(
+        `  ${theme.paint('strong', names[i].padEnd(w))}  ${theme.paint('muted', bits.join(' · '))}`,
+      );
     });
   }
-  lines.push(
-    '',
-    theme.paint('muted', 'Global flags'),
-    ...globalFlagsBlock(theme),
-  );
+  lines.push('', heading(theme, 'Global flags'), ...globalFlagsBlock(theme));
   const alias = commandAliases(cmd);
   if (alias.length)
-    lines.push('', theme.paint('muted', 'Aliases'), `  ${alias.join(', ')}`);
+    lines.push('', heading(theme, 'Aliases'), `  ${alias.join(', ')}`);
   if (cmd.examples.length) {
-    lines.push('', theme.paint('muted', 'Examples'));
-    for (const e of cmd.examples) lines.push(`  ${e}`);
+    lines.push('', heading(theme, 'Examples'));
+    for (const e of cmd.examples)
+      lines.push(`  ${theme.paint('muted', '$')} ${e}`);
   }
   const footer: string[] = [];
   if (cmd.scope)
