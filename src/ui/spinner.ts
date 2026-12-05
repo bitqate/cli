@@ -42,10 +42,7 @@ export class Spinner {
 
   private render() {
     const frames = this.theme.spinnerFrames();
-    const f = this.theme.paint(
-      'progress',
-      frames[this.frame++ % frames.length],
-    );
+    const f = this.theme.paint('brand', frames[this.frame++ % frames.length]);
     const secs = (Date.now() - this.started) / 1000;
     const tail = secs >= ELAPSED_AFTER_S ? ` ${elapsed(secs)}` : '';
     const extra = this.extra

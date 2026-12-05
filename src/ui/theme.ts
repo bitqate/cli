@@ -6,6 +6,7 @@ export type Tone =
   | 'warning'
   | 'danger'
   | 'muted'
+  | 'brand'
   | 'strong';
 
 const TRUECOLOR: Record<Exclude<Tone, 'strong'>, string> = {
@@ -14,6 +15,7 @@ const TRUECOLOR: Record<Exclude<Tone, 'strong'>, string> = {
   warning: '38;2;245;158;11',
   danger: '38;2;239;68;68',
   muted: '38;2;168;162;158',
+  brand: '38;2;124;108;255',
 };
 
 const ANSI16: Record<Exclude<Tone, 'strong'>, string> = {
@@ -22,6 +24,7 @@ const ANSI16: Record<Exclude<Tone, 'strong'>, string> = {
   warning: '33',
   danger: '31',
   muted: '90',
+  brand: '94',
 };
 
 const GLYPHS = {
