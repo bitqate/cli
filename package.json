@@ -33,7 +33,7 @@
     "@types/bun": "latest",
     "@types/tar-stream": "3.1.5",
     "tar-stream": "3.2.2",
-    "typescript": "~6.0.3"
+    "typescript": "~7.0.2"
   },
   "dependencies": {
     "smol-toml": "1.9.1",
