@@ -278,7 +278,7 @@ export async function vmWizard(ctx: RunContext): Promise<any> {
   };
   if (name) body.name = name;
   if (teamId) body.team_id = teamId;
-  if (ctx.flags['auto-renew']) body.auto_renew = true;
+  if (ctx.flags['no-auto-renew']) body.auto_renew = false;
   if (sshKey) body.ssh_public_key = sshKey;
   return { body };
 }

@@ -426,6 +426,10 @@ register({
       placeholder: 'workspace',
       description: 'Workspace name or ID',
     },
+    'no-auto-renew': {
+      type: 'boolean',
+      description: 'Let it expire instead of renewing each month',
+    },
     wait: {
       type: 'boolean',
       description: 'Wait for installation, or for the first deploy with --dir',
@@ -581,6 +585,8 @@ register({
       if (platform.appPort) body.appPort = platform.appPort;
       if (platform.dataPath) body.dataPath = platform.dataPath;
     }
+
+    if (ctx.flags['no-auto-renew']) body.auto_renew = false;
 
     const dir = ctx.flags.dir ?? wizardDir;
     const pkg = dir ? await packageDir(ctx, String(dir)) : null;

@@ -279,7 +279,14 @@ register({
       placeholder: 'workspace',
       description: 'Workspace name or ID',
     },
-    'auto-renew': { type: 'boolean', description: 'Enable auto-renewal' },
+    'auto-renew': {
+      type: 'boolean',
+      description: 'Enable auto-renewal (already the default)',
+    },
+    'no-auto-renew': {
+      type: 'boolean',
+      description: 'Let it expire instead of renewing each month',
+    },
     'ipv6-only': { type: 'boolean', description: 'No public IPv4 address' },
     wait: { type: 'boolean', description: 'Wait until it is ready' },
     'wait-timeout': {
@@ -340,7 +347,7 @@ register({
           ['id', 'name'],
           'workspace',
         );
-      if (ctx.flags['auto-renew']) body.auto_renew = true;
+      if (ctx.flags['no-auto-renew']) body.auto_renew = false;
       if (ctx.flags['ipv6-only']) body.ipv4 = false;
       if (ctx.flags['ssh-key-file']) {
         let content: string;
