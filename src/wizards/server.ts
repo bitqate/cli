@@ -149,11 +149,24 @@ async function searchDockerHub(theme: Theme): Promise<string> {
       theme,
     );
     if (!picked) continue;
+    // Not every repository publishes `latest` - release-tagged projects ship
+    // only `vX.Y.Z` - and offering it anyway sends the deploy into a
+    // `manifest unknown` pull failure. Ask the registry what the repository
+    // actually resolves to, and fall back to `latest` if it can't say.
+    const resolved = await task('Checking tags', theme, () =>
+      publicRequest('GET', '/docker/resolve-tag', {
+        query: { image: picked },
+      }).catch(() => null),
+    );
+    const defaultTag =
+      resolved?.resolved && typeof resolved.tag === 'string'
+        ? resolved.tag
+        : 'latest';
     const tag = await text(
-      { message: 'Tag', default: 'latest', label: 'Tag' },
+      { message: 'Tag', default: defaultTag, label: 'Tag' },
       theme,
     );
-    return `${picked}:${tag.trim() || 'latest'}`;
+    return `${picked}:${tag.trim() || defaultTag}`;
   }
 }
 
