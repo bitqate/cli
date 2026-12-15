@@ -109,9 +109,11 @@ jobs:
         with:
           name: dist
           path: dist
-      - name: Attach binaries to the GitHub release
+      - name: Attach binaries and publish the draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.release-please.outputs.tag_name }}
-        run: gh release upload "$TAG" dist/bin/* dist/bitqate.js --clobber
+        run: |
+          gh release upload "$TAG" dist/bin/* dist/bitqate.js --clobber
+          gh release edit "$TAG" --draft=false --latest
