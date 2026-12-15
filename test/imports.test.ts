@@ -119,7 +119,7 @@ describe('compose', () => {
     expect(interpolate('${MISSING-d}', env)).toBe('d');
   });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cmp-'));
-  fs.writeFileSync(path.join(dir, '.env'), 'TAG=8\n');
+  fs.writeFileSync(path.join(dir, '.env'), 'COMPOSE_TEST_TAG=8\n');
   test('planCompose: kinds, ports, sizes, hostnames, mounts', () => {
     const plan = planCompose(
       {
@@ -134,7 +134,7 @@ describe('compose', () => {
             volumes: ['./data:/data', 'named:/other'],
             depends_on: ['db'],
             deploy: { resources: { limits: { memory: '700M', cpus: '0.7' } } },
-            environment: ['DB=postgres://db:5432/x', 'P=$TAG'],
+            environment: ['DB=postgres://db:5432/x', 'P=$COMPOSE_TEST_TAG'],
             healthcheck: { test: 'curl /' },
           },
           'weird name!': {
