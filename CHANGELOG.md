@@ -1,0 +1,10 @@
+# Changelog
+
+## [0.10.0](https://github.com/bitqate/cli/compare/v0.9.0...v0.10.0) (2026-12-15)
+
+
+### Features
+
+* **cli:** print the version with -v ([f56de20](https://github.com/bitqate/cli/commit/f56de208500f803c361ca0c26fbb2c70cf062288))
+* **create:** add --no-auto-renew now that renewal is the default ([131c0dd](https://github.com/bitqate/cli/commit/131c0dd5a10cea6e73f351018d8ae41e5ca72746))
+* **server:** default the image tag to one the repository publishes ([2373e67](https://github.com/bitqate/cli/commit/2373e6782908e6da707d5e72f0ae9456f97a964b))
