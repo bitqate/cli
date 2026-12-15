@@ -184,7 +184,11 @@ export async function main(argv: string[]): Promise<number> {
   };
 
   if (!leading.length) {
-    if (restArgv.includes('version') || restArgv.includes('--version')) {
+    if (
+      restArgv.includes('version') ||
+      restArgv.includes('--version') ||
+      restArgv.includes('-v')
+    ) {
       process.stdout.write(`bitqate ${pkg.version}\n`);
       return 0;
     }

@@ -198,7 +198,13 @@ describe('main', () => {
   });
 
   test('--version prints the version, with or without global flags', async () => {
-    for (const argv of [['--version'], ['version'], ['--json', '--version']]) {
+    for (const argv of [
+      ['--version'],
+      ['-v'],
+      ['version'],
+      ['--json', '--version'],
+      ['--json', '-v'],
+    ]) {
       const write = spyOn(process.stdout, 'write').mockImplementation(
         () => true,
       );
