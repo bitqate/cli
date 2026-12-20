@@ -29,6 +29,21 @@ export function findComposeFile(dir: string): string | null {
   return null;
 }
 
+export async function assignedPort(
+  ctx: RunContext,
+  id: string,
+  timeoutMs = 60_000,
+): Promise<number | null> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const info = await ctx.api().get(['servers', id]);
+    const port = info?.server?.address?.port ?? info?.address?.port;
+    if (port) return Number(port);
+    if (Date.now() > deadline) return null;
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
 export function readComposeLink(dir: string): ComposeLink | null {
   try {
     const raw = JSON.parse(
@@ -328,7 +343,7 @@ export async function runCompose(
       }
     };
 
-    const assigned = new Map<string, number>();
+    const databases: { s: PlannedService; id: string }[] = [];
     for (const s of plan.services.filter((x) => x.kind === 'database')) {
       const { body } = serviceBody(s, { region });
       const r = await task(`Creating ${s.name}`, ctx.io.theme, () =>
@@ -337,25 +352,23 @@ export async function runCompose(
       const id = String(r?.id ?? '');
       if (!id) throw new CliError('server', `Could not create ${s.name}`);
       created.push({ name: s.name, id });
-      await joinProject(s, id);
-      const deadline = Date.now() + 60_000;
-      for (;;) {
-        const info = await ctx.api().get(['servers', id]);
-        const port = info?.server?.address?.port ?? info?.address?.port;
-        if (port) {
-          assigned.set(s.name, Number(port));
-          break;
-        }
-        if (Date.now() > deadline) {
-          warn(
-            s.name,
-            `timed out waiting for ${s.name}'s port; its env was not rewritten`,
-          );
-          break;
-        }
-        await new Promise((r) => setTimeout(r, 2000));
-      }
+      databases.push({ s, id });
     }
+    const assigned = new Map<string, number>();
+    await task('Waiting for database ports', ctx.io.theme, () =>
+      Promise.all(
+        databases.map(async ({ s, id }) => {
+          await joinProject(s, id);
+          const port = await assignedPort(ctx, id);
+          if (port) assigned.set(s.name, port);
+          else
+            warn(
+              s.name,
+              `timed out waiting for ${s.name}'s port; its env was not rewritten`,
+            );
+        }),
+      ),
+    );
     for (const w of rewriteDbPorts(plan.services, assigned)) warn('plan', w);
 
     for (const s of plan.services.filter((x) => x.kind !== 'database')) {
@@ -419,16 +432,24 @@ export async function runCompose(
       project: { id: projectId, name: plan.name },
       services: {},
     };
-    for (const s of plan.services) {
+    const addresses = await Promise.all(
+      plan.services.map(async (s) => {
+        const c = created.find((x) => x.name === s.name);
+        if (!c) return null;
+        try {
+          const info = await ctx.api().get(['servers', c.id]);
+          const a = info?.server?.address ?? info?.address;
+          return a?.host && a?.port ? `${a.host}:${a.port}` : null;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (const [i, s] of plan.services.entries()) {
       const c = created.find((x) => x.name === s.name);
       if (!c) continue;
       linkOut.services[s.name] = { id: c.id, name: c.name };
-      let address: string | null = null;
-      try {
-        const info = await ctx.api().get(['servers', c.id]);
-        const a = info?.server?.address ?? info?.address;
-        address = a?.host && a?.port ? `${a.host}:${a.port}` : null;
-      } catch {}
+      const address = addresses[i];
       results.push({
         name: s.name,
         kind: s.kind,

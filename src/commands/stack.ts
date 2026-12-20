@@ -23,7 +23,7 @@ import type {
 } from '../core/stack-config';
 import { confirm, password, text } from '../ui/prompts';
 import { task } from '../ui/spinner';
-import { readComposeLink, writeComposeLink } from './compose';
+import { assignedPort, readComposeLink, writeComposeLink } from './compose';
 import type { ComposeLink } from './compose';
 
 type Kind = 'database' | 'image' | 'build';
@@ -138,20 +138,6 @@ async function redeploy(
     data: { ok: true, reUpload: true },
     render: () => ({ lines: out }),
   };
-}
-
-async function assignedPort(
-  ctx: RunContext,
-  id: string,
-): Promise<number | null> {
-  const deadline = Date.now() + 60_000;
-  for (;;) {
-    const info = await ctx.api().get(['servers', id]);
-    const port = info?.server?.address?.port ?? info?.address?.port;
-    if (port) return Number(port);
-    if (Date.now() > deadline) return null;
-    await new Promise((r) => setTimeout(r, 2000));
-  }
 }
 
 export async function runStack(
