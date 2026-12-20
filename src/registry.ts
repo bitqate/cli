@@ -6,6 +6,7 @@ import type { Theme } from './ui/theme';
 export interface ArgSpec {
   name: string;
   required?: boolean;
+  variadic?: boolean;
   description?: string;
 }
 
@@ -63,6 +64,7 @@ export interface Group {
   path: string[];
   aliases: string[];
   summary: string;
+  defaultCommand?: string;
 }
 
 export const groups: Group[] = [
@@ -82,13 +84,36 @@ export const groups: Group[] = [
     aliases: ['server', 'srv'],
     summary: 'Deploy containers, game servers and apps',
   },
+  {
+    path: ['env'],
+    aliases: ['vars', 'variables'],
+    summary: 'Environment variables of a server',
+    defaultCommand: 'list',
+  },
 ];
+
+export const SHORTCUTS: Record<string, { to: string[]; summary: string }> = {
+  logs: { to: ['servers', 'logs'], summary: 'Print or follow server output' },
+  restart: { to: ['servers', 'restart'], summary: 'Restart a server' },
+  ssh: { to: ['vms', 'ssh'], summary: 'Connect to a VM over SSH' },
+  up: { to: ['deploy'], summary: 'Same as deploy' },
+};
+
+export function expandShortcut(argv: string[]): string[] {
+  const first = argv.findIndex((t) => !t.startsWith('-'));
+  if (first < 0) return argv;
+  const hit = SHORTCUTS[argv[first]];
+  if (!hit) return argv;
+  return [...argv.slice(0, first), ...hit.to, ...argv.slice(first + 1)];
+}
 
 const SUBCOMMAND_ALIASES: Record<string, string> = {
   ls: 'list',
   show: 'get',
   info: 'get',
   rm: 'delete',
+  remove: 'delete',
+  destroy: 'delete',
   new: 'create',
 };
 
@@ -99,13 +124,19 @@ export function register(cmd: Command): void {
 }
 
 export function canonicalize(tokens: string[]): string[] {
-  return tokens.map((t, i) => {
+  const out: string[] = [];
+  tokens.forEach((t, i) => {
     if (i === 0) {
       const g = groups.find((g) => g.path[0] === t || g.aliases.includes(t));
-      return g ? g.path[0] : t;
+      out.push(g ? g.path[0] : t);
+      return;
     }
-    return SUBCOMMAND_ALIASES[t] ?? t;
+    const literal = commands.some(
+      (c) => c.path[i] === t && out.every((p, j) => c.path[j] === p),
+    );
+    out.push(literal ? t : (SUBCOMMAND_ALIASES[t] ?? t));
   });
+  return out;
 }
 
 export function findCommand(tokens: string[]): Command | undefined {
@@ -127,6 +158,17 @@ export function matchPath(tokens: string[]): {
     }
   }
   return best;
+}
+
+export function groupDefault(tokens: string[]): Command | undefined {
+  const canonical = canonicalize(tokens);
+  const g = groups.find(
+    (g) =>
+      g.defaultCommand &&
+      g.path.length === canonical.length &&
+      g.path.every((p, i) => p === canonical[i]),
+  );
+  return g ? findCommand([...g.path, g.defaultCommand!]) : undefined;
 }
 
 export function findGroup(tokens: string[]): Group | undefined {

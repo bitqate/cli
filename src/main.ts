@@ -21,7 +21,14 @@ import {
   printRenderable,
 } from './core/output';
 import { encodePathSegment, isApiTokenFormat } from './core/validate';
-import { commands, findGroup, groups, matchPath } from './registry';
+import {
+  commands,
+  expandShortcut,
+  findGroup,
+  groupDefault,
+  groups,
+  matchPath,
+} from './registry';
 import { commandHelp, groupHelp, rootHelp, rootOverview } from './ui/help';
 import { isInteractive } from './ui/spinner';
 import { money } from './ui/format';
@@ -41,6 +48,7 @@ import './commands/meta';
 import './commands/tools';
 import './commands/deploy';
 import './commands/network';
+import './commands/context';
 
 function commandNames(): string[] {
   return commands.map((c) => c.path.join(' '));
@@ -165,7 +173,7 @@ async function rootScreen(io: {
 }
 
 export async function main(argv: string[]): Promise<number> {
-  const { flagArgv, restArgv } = splitGlobalFlags(argv);
+  const { flagArgv, restArgv } = splitGlobalFlags(expandShortcut(argv));
   const theme = makeTheme(
     flagArgv.includes('--no-color') ? 0 : detectLevel(process.stderr),
     useUnicode(),
@@ -200,7 +208,12 @@ export async function main(argv: string[]): Promise<number> {
     });
   }
 
-  const { command, consumed } = matchPath(leading);
+  const wantsHelp = flagArgv.includes('-h') || flagArgv.includes('--help');
+  const matched = matchPath(leading);
+  const fallback =
+    matched.command || wantsHelp ? undefined : groupDefault(leading);
+  const command = matched.command ?? fallback;
+  const consumed = fallback ? leading.length : matched.consumed;
   if (!command) {
     if (findGroup(leading) || subcommandsExist(leading)) {
       process.stdout.write(`${groupHelp(leading, theme)}\n`);
@@ -228,7 +241,11 @@ export async function main(argv: string[]): Promise<number> {
   }
 
   if (command.scope !== null && positionals.length > 0) {
-    for (const pos of positionals) encodePathSegment(pos);
+    const variadic = command.args[command.args.length - 1]?.variadic;
+    const checked = variadic
+      ? positionals.slice(0, command.args.length - 1)
+      : positionals;
+    for (const pos of checked) encodePathSegment(pos);
   }
 
   const config = loadConfig();

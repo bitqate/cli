@@ -14,14 +14,28 @@ const ROOT_SECTIONS: [string, [string, string][]][] = [
     'Get started',
     [
       ['login', 'Log in through your browser'],
-      ['deploy', 'Deploy your code, an app, a database or a game server'],
+      ['deploy, up', 'Deploy your code, an app, a database or a game server'],
+      ['link', 'Link this directory to a server'],
     ],
   ],
   [
-    'Core',
+    'Linked server',
     [
-      ['vms', 'Create and manage virtual private servers'],
+      ['status', 'Show the linked server, or everything you run'],
+      ['logs', 'Print or follow its output'],
+      ['env', 'List, set and remove environment variables'],
+      ['restart', 'Restart it'],
+      ['open', 'Open it in the dashboard'],
+      ['unlink', 'Remove the directory link'],
+    ],
+  ],
+  [
+    'Resources',
+    [
+      ['ls', 'List your servers and VMs'],
       ['servers', 'Deploy containers, game servers and apps'],
+      ['vms', 'Create and manage virtual private servers'],
+      ['ssh', 'Connect to a VM over SSH'],
     ],
   ],
   [
@@ -43,7 +57,6 @@ const ROOT_SECTIONS: [string, [string, string][]][] = [
   [
     'Tools',
     [
-      ['open', 'Open a resource in the dashboard'],
       ['schema', 'Machine-readable command list for agents'],
       ['version', 'Print the CLI version'],
       ['help', 'Show help'],
@@ -102,11 +115,11 @@ export function rootHelp(theme: Theme): string {
   lines.push(heading(theme, 'Flags'), ...globalFlagsBlock(theme), '');
   lines.push(heading(theme, 'Examples'));
   for (const e of [
-    'bitqate login',
     'bitqate deploy',
+    'bitqate logs -f',
+    'bitqate env set API_KEY=secret --restart',
     'bitqate deploy --database postgres',
-    'bitqate vms create',
-    'bitqate vms network dizzy-puma',
+    'bitqate ssh dizzy-puma',
   ])
     lines.push(`  ${theme.paint('muted', '$')} ${e}`);
   lines.push(
@@ -119,9 +132,10 @@ export function rootHelp(theme: Theme): string {
 
 const OVERVIEW: [string, string][] = [
   ['deploy', 'Deploy your code, an app, a database or a game server'],
-  ['servers', 'Deploy containers, game servers and apps'],
-  ['vms', 'Create and manage virtual private servers'],
-  ['account', 'Your account and balance'],
+  ['status', 'Show the linked server, or everything you run'],
+  ['logs -f', 'Follow the linked server’s output'],
+  ['env', 'Environment variables of the linked server'],
+  ['ls', 'List your servers and VMs'],
 ];
 
 export function rootOverview(theme: Theme, loggedIn: boolean): string {
@@ -249,6 +263,7 @@ const GROUP_SECTIONS: Record<string, [string, string[]][]> = {
     ['Info', ['status']],
   ],
   workspaces: [['Workspaces', ['list']]],
+  env: [['Variables', ['list', 'set', 'unset', 'pull']]],
   transactions: [['Transactions', ['list']]],
 };
 
@@ -321,8 +336,10 @@ export function groupHelp(path: string[], theme: Theme): string {
 
 export function commandUsage(cmd: Command): string {
   const parts = ['bitqate', ...cmd.path];
-  for (const arg of cmd.args)
-    parts.push(arg.required === false ? `[${arg.name}]` : `<${arg.name}>`);
+  for (const arg of cmd.args) {
+    const name = arg.variadic ? `${arg.name}...` : arg.name;
+    parts.push(arg.required === false ? `[${name}]` : `<${name}>`);
+  }
   if (Object.keys(cmd.flags).length) parts.push('[flags]');
   return parts.join(' ');
 }

@@ -1,5 +1,10 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { commands } from '../src/registry';
+import {
+  commands,
+  expandShortcut,
+  groupDefault,
+  matchPath,
+} from '../src/registry';
 import {
   destructiveGate,
   parseCommandLine,
@@ -18,6 +23,9 @@ import '../src/commands/servers';
 import '../src/commands/prices';
 import '../src/commands/meta';
 import '../src/commands/tools';
+import '../src/commands/network';
+import '../src/commands/runtime';
+import '../src/commands/context';
 
 describe('registry', () => {
   test('every command has a scope declaration and summary', () => {
@@ -297,5 +305,45 @@ describe('passthrough args', () => {
     ]);
     expect(flagArgv).toEqual(['--json']);
     expect(restArgv).toEqual(['vms', 'ssh', '--', '-q', '--yes']);
+  });
+});
+
+describe('shortcuts and aliases', () => {
+  test('top-level shortcuts expand to their commands', () => {
+    expect(expandShortcut(['logs', '-f'])).toEqual(['servers', 'logs', '-f']);
+    expect(expandShortcut(['--json', 'up'])).toEqual(['--json', 'deploy']);
+    expect(expandShortcut(['servers', 'logs'])).toEqual(['servers', 'logs']);
+  });
+
+  test('delete aliases never shadow a real subcommand', () => {
+    expect(matchPath(['servers', 'destroy']).command?.path).toEqual([
+      'servers',
+      'delete',
+    ]);
+    expect(matchPath(['vm', 'rm']).command?.path).toEqual(['vms', 'delete']);
+    expect(matchPath(['vms', 'ipv6', 'remove']).command?.path).toEqual([
+      'vms',
+      'ipv6',
+      'remove',
+    ]);
+  });
+
+  test('a bare group runs its default command', () => {
+    expect(groupDefault(['env'])?.path).toEqual(['env', 'list']);
+    expect(groupDefault(['vars'])?.path).toEqual(['env', 'list']);
+    expect(groupDefault(['servers'])).toBeUndefined();
+  });
+
+  test('variadic arguments accept any count', () => {
+    const set = commands.find((c) => c.path.join(' ') === 'env set')!;
+    const { positionals } = parseCommandLine(set, ['A=1', 'B=2', 'C=3']);
+    expect(positionals).toEqual(['A=1', 'B=2', 'C=3']);
+  });
+
+  test('help skips required flag checks', () => {
+    const remove = commands.find(
+      (c) => c.path.join(' ') === 'vms ipv6 remove',
+    )!;
+    expect(parseCommandLine(remove, ['box', '--help']).flags.help).toBe(true);
   });
 });

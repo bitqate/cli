@@ -8,6 +8,7 @@ import {
   findGroup,
   groups,
   register,
+  SHORTCUTS,
   subcommandsOf,
 } from '../registry';
 import pkg from '../../package.json' with { type: 'json' };
@@ -25,10 +26,8 @@ function completionScript(shell: string): string {
       ...commands
         .filter((c) => c.path.length === 1)
         .flatMap((c) => c.aliases ?? []),
-      'whoami',
-      'vm',
-      'server',
-      'srv',
+      ...groups.flatMap((g) => g.aliases),
+      ...Object.keys(SHORTCUTS),
     ]),
   ];
   const globals = Object.keys(GLOBAL_FLAG_SPECS).map((f) => `--${f}`);
@@ -108,7 +107,11 @@ register({
         path: g.path,
         aliases: g.aliases,
         summary: g.summary,
+        ...(g.defaultCommand ? { default: g.defaultCommand } : {}),
       })),
+      shortcuts: Object.fromEntries(
+        Object.entries(SHORTCUTS).map(([k, v]) => [k, v.to]),
+      ),
       commands: [...commands]
         .sort((a, b) => a.path.join(' ').localeCompare(b.path.join(' ')))
         .map((c) => ({

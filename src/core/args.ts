@@ -178,6 +178,7 @@ export function parseCommandLine(
   const flags: Record<string, any> = parsed.values;
   if (passthrough) flags['--'] = extra;
   const positionals = parsed.positionals;
+  if (flags.help) return { flags, positionals };
 
   const requiredArgs = cmd.args.filter((a) => a.required !== false);
   if (positionals.length < requiredArgs.length) {
@@ -187,7 +188,10 @@ export function parseCommandLine(
         (missing.description ? `: ${missing.description}` : ''),
     );
   }
-  if (positionals.length > cmd.args.length) {
+  if (
+    positionals.length > cmd.args.length &&
+    !cmd.args[cmd.args.length - 1]?.variadic
+  ) {
     throw usageError(`Unexpected argument '${positionals[cmd.args.length]}'`);
   }
 
