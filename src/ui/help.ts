@@ -60,6 +60,7 @@ const GLOBAL_FLAGS_LIST: [string, string][] = [
   ['--verbose', 'Log requests to stderr'],
   ['--no-color', 'Disable colored output'],
   ['--help, -h', 'Show help'],
+  ['--version, -v', 'Print the CLI version'],
 ];
 
 function heading(theme: Theme, s: string): string {
@@ -197,7 +198,7 @@ const GROUP_SECTIONS: Record<string, [string, string[]][]> = {
       ],
     ],
     ['Power', ['start', 'stop', 'restart']],
-    ['Connect', ['open']],
+    ['Connect', ['logs', 'open']],
     [
       'Deploy',
       [
@@ -209,7 +210,30 @@ const GROUP_SECTIONS: Record<string, [string, string[]][]> = {
         'deployments rollback',
       ],
     ],
-    ['Config', ['startup', 'ports']],
+    [
+      'Config',
+      [
+        'startup',
+        'ports',
+        'app get',
+        'app set',
+        'health get',
+        'health set',
+        'health clear',
+      ],
+    ],
+    [
+      'Network',
+      [
+        'network get',
+        'network enable',
+        'network disable',
+        'public-access get',
+        'public-access enable',
+        'public-access disable',
+      ],
+    ],
+    ['Database', ['db import', 'db import-status']],
     [
       'Backups',
       ['backups list', 'backups create', 'backups restore', 'backups delete'],
@@ -327,13 +351,17 @@ export function commandHelp(cmd: Command, theme: Theme): string {
   if (flags.length) {
     lines.push('', heading(theme, 'Flags'));
     const names = flags.map(([n, s]) =>
-      s.type === 'string' ? `--${n} <${s.placeholder ?? 'value'}>` : `--${n}`,
+      n === '--'
+        ? `-- <${s.placeholder ?? 'args'}>`
+        : s.type === 'string'
+          ? `--${n} <${s.placeholder ?? 'value'}>`
+          : `--${n}`,
     );
     const w = Math.max(...names.map((n) => n.length));
     flags.forEach(([n, s], i) => {
       const bits = [s.description];
       if (s.required) bits.push('required');
-      if (s.multiple) bits.push('repeatable');
+      if (s.multiple && n !== '--') bits.push('repeatable');
       if (s.short) bits.push(`-${s.short}`);
       lines.push(
         `  ${theme.paint('strong', names[i].padEnd(w))}  ${theme.paint('muted', bits.join(' · '))}`,
