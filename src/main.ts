@@ -213,9 +213,13 @@ export async function main(argv: string[]): Promise<number> {
     );
   }
 
+  const tail = restArgv.slice(consumed);
+  const dash = tail.indexOf('--');
   const { flags, positionals } = parseCommandLine(
     command,
-    restArgv.slice(consumed).concat(flagArgv),
+    dash >= 0
+      ? [...tail.slice(0, dash), ...flagArgv, ...tail.slice(dash)]
+      : tail.concat(flagArgv),
   );
 
   if (flags.help) {

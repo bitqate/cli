@@ -17,6 +17,7 @@ import '../src/commands/vms';
 import '../src/commands/servers';
 import '../src/commands/prices';
 import '../src/commands/meta';
+import '../src/commands/tools';
 
 describe('registry', () => {
   test('every command has a scope declaration and summary', () => {
@@ -264,5 +265,37 @@ describe('pollUntil', () => {
       timeoutMs: 1000,
     });
     expect(v).toBe('done');
+  });
+});
+
+describe('passthrough args', () => {
+  const ssh = commands.find((c) => c.path.join(' ') === 'vms ssh')!;
+
+  test('everything after -- goes to the passthrough list', () => {
+    const { flags, positionals } = parseCommandLine(ssh, [
+      'box',
+      '--user',
+      'debian',
+      '--',
+      '-L',
+      '8080:localhost:80',
+      '-q',
+    ]);
+    expect(positionals).toEqual(['box']);
+    expect(flags.user).toBe('debian');
+    expect(flags['--']).toEqual(['-L', '8080:localhost:80', '-q']);
+  });
+
+  test('global flags after -- are not stolen', () => {
+    const { flagArgv, restArgv } = splitGlobalFlags([
+      'vms',
+      'ssh',
+      '--json',
+      '--',
+      '-q',
+      '--yes',
+    ]);
+    expect(flagArgv).toEqual(['--json']);
+    expect(restArgv).toEqual(['vms', 'ssh', '--', '-q', '--yes']);
   });
 });

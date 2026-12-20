@@ -79,6 +79,10 @@ export function splitGlobalFlags(argv: string[]): {
   const restArgv: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const tok = argv[i];
+    if (tok === '--') {
+      restArgv.push(...argv.slice(i));
+      break;
+    }
     const bare = tok.startsWith('--') ? tok.slice(2).split('=')[0] : '';
     const isGlobal = tok.startsWith('--')
       ? bare in GLOBAL_FLAG_SPECS
@@ -129,7 +133,12 @@ export function parseCommandLine(
       ...(spec.short ? { short: spec.short } : {}),
     };
   }
+  const passthrough = '--' in cmd.flags;
+  const sep = passthrough ? argv.indexOf('--') : -1;
+  const extra = sep >= 0 ? argv.slice(sep + 1) : [];
+  if (sep >= 0) argv = argv.slice(0, sep);
   for (const [name, spec] of Object.entries(cmd.flags)) {
+    if (name === '--') continue;
     options[name] = {
       type: spec.type,
       ...(spec.short ? { short: spec.short } : {}),
@@ -167,6 +176,7 @@ export function parseCommandLine(
   }
 
   const flags: Record<string, any> = parsed.values;
+  if (passthrough) flags['--'] = extra;
   const positionals = parsed.positionals;
 
   const requiredArgs = cmd.args.filter((a) => a.required !== false);
@@ -182,6 +192,7 @@ export function parseCommandLine(
   }
 
   for (const [name, spec] of Object.entries(cmd.flags)) {
+    if (name === '--') continue;
     if (spec.required && flags[name] === undefined)
       throw usageError(`Missing required flag --${name}`);
   }
