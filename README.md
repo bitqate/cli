@@ -1,4 +1,4 @@
-# bitqate
+# BitQate CLI
 
 Command-line interface for the BitQate public API (`/v1`). Manage VPSes and
 container servers from a terminal, a script, or an agent — using scoped API
