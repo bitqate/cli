@@ -423,7 +423,6 @@ register({
           );
         }
       }
-      const ref = /\s/.test(name) ? `"${name}"` : name;
       const manualEnv = platform?.needsManualEnv ?? [];
       const saved = id ? writeLink(dir, { id, name }) : false;
       const address = id && follow ? await liveAddress(ctx, id) : null;
@@ -437,7 +436,7 @@ register({
             ? [
                 ui.theme.paint(
                   'muted',
-                  `  Saved ${LINK_FILE}. Next time just run bitqate deploy.`,
+                  `  Linked this directory. bitqate deploy, logs and env now use it.`,
                 ),
               ]
             : []),
@@ -446,7 +445,7 @@ register({
                 `  ${ui.theme.paint('warning', 'Set these variables')}  ${manualEnv.map(sanitize).join(', ')}`,
                 ui.theme.paint(
                   'muted',
-                  `  In the dashboard, or with: bitqate servers startup ${sanitize(ref)} --env ${sanitize(manualEnv[0])}=...`,
+                  `  In the dashboard, or with: bitqate env set ${sanitize(manualEnv[0])}=... --restart`,
                 ),
               ]
             : []),
@@ -473,7 +472,7 @@ register({
           ? [
               ui.theme.paint(
                 'muted',
-                `  Saved ${LINK_FILE}. Next time just run bitqate deploy.`,
+                `  Linked this directory. bitqate deploy, logs and env now use it.`,
               ),
             ]
           : []),
@@ -482,7 +481,11 @@ register({
           : [
               ui.theme.paint(
                 'muted',
-                `  Watch the build with: bitqate servers logs ${/\s/.test(target!.name) ? `"${target!.name}"` : target!.name} --follow`,
+                `  Watch the build with: ${
+                  (saved || link) && path.resolve(dir) === process.cwd()
+                    ? 'bitqate logs -f'
+                    : `bitqate logs ${/\s/.test(target!.name) ? `"${target!.name}"` : target!.name} -f`
+                }`,
               ),
             ]),
       ],

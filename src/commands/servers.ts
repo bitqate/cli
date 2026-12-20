@@ -992,7 +992,7 @@ register({
 
 register({
   path: ['servers', 'startup'],
-  summary: 'Set startup command and env',
+  summary: 'Set the startup command and add env vars',
   args: [{ name: 'id', required: false, description: 'Server name or ID' }],
   flags: {
     command: {
@@ -1018,18 +1018,28 @@ register({
     'bitqate servers startup api --command "./run.sh" --env MODE=prod',
   ],
   async run(ctx) {
-    const { id, name } = await resolveSrv(ctx);
-    const body: Record<string, unknown> = {};
-    if (ctx.flags.command !== undefined) body.startup = ctx.flags.command;
     const envVars = envFromFilesAndFlags(
       ctx.flags['env-file'] as string[] | undefined,
       ctx.flags.env as string[] | undefined,
     );
-    if (Object.keys(envVars).length) body.variables = envVars;
-    if (!Object.keys(body).length) throw usageError('Pass --command or --env');
-    const resp = await ctx.api().put(['servers', id, 'startup'], body);
+    const hasEnv = Object.keys(envVars).length > 0;
+    if (ctx.flags.command === undefined && !hasEnv)
+      throw usageError('Pass --command or --env');
+    const { id, name } = await resolveSrv(ctx);
+    const startup =
+      ctx.flags.command !== undefined
+        ? (
+            await ctx
+              .api()
+              .put(['servers', id, 'startup'], { startup: ctx.flags.command })
+          )?.startup
+        : undefined;
+    const variables = hasEnv
+      ? (await ctx.api().patch(['servers', id, 'env'], { set: envVars }))
+          ?.variables
+      : undefined;
     return {
-      data: { id, startup: resp?.startup, variables: resp?.variables },
+      data: { id, startup, variables },
       render: (v, ui) => ({
         lines: [checkmark(ui, `Updated startup for ${name}`)],
       }),
