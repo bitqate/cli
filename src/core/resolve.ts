@@ -4,6 +4,7 @@ import { select } from '../ui/prompts';
 import { isInteractive } from '../ui/spinner';
 import type { Theme } from '../ui/theme';
 import { shortId } from '../ui/format';
+import { findLink, linkedServers } from './link';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -19,11 +20,25 @@ export interface ResolvedRef {
   name: string;
 }
 
-const KIND_LABEL: Record<string, { one: string; many: string; scope: string }> =
-  {
-    vms: { one: 'VM', many: 'vms', scope: 'vms:read' },
-    servers: { one: 'server', many: 'servers', scope: 'servers:read' },
-  };
+const KIND_LABEL: Record<
+  string,
+  { one: string; many: string; scope: string; env: string; hint: string }
+> = {
+  vms: {
+    one: 'VM',
+    many: 'vms',
+    scope: 'vms:read',
+    env: 'BITQATE_VM',
+    hint: 'Pass a VM name or set BITQATE_VM',
+  },
+  servers: {
+    one: 'server',
+    many: 'servers',
+    scope: 'servers:read',
+    env: 'BITQATE_SERVER',
+    hint: 'Pass a server name, set BITQATE_SERVER, or run bitqate link',
+  },
+};
 
 export function isUuid(v: string): boolean {
   return UUID_RE.test(v);
@@ -34,10 +49,12 @@ export async function resolveResource(
   kind: 'vms' | 'servers',
   ref: string | undefined,
   theme: Theme,
+  opts: { ignoreContext?: boolean } = {},
 ): Promise<ResolvedRef> {
   const label = KIND_LABEL[kind];
   const picker = async (items: NamedResource[]) => {
-    if (!isInteractive()) throw usageError(`Missing required argument <id>`);
+    if (!isInteractive())
+      throw new CliError('usage', `Which ${label.one}?`, { hint: label.hint });
     const value = await select(
       {
         message: `Choose a ${label.one}`,
@@ -70,6 +87,25 @@ export async function resolveResource(
     }
   };
 
+  if (ref === undefined && !opts.ignoreContext && process.env[label.env])
+    ref = process.env[label.env];
+  if (kind === 'servers' && !opts.ignoreContext) {
+    const link = findLink();
+    if (ref !== undefined && link?.services[ref]) return link.services[ref];
+    if (ref === undefined) {
+      const linked = linkedServers(link);
+      if (linked.length === 1) return linked[0];
+      if (linked.length > 1) {
+        if (!isInteractive())
+          throw new CliError(
+            'usage',
+            `This directory is linked to ${linked.length} servers.`,
+            { hint: `Name one: ${Object.keys(link!.services).join(', ')}` },
+          );
+        return picker(linked.map((l) => ({ ...l })));
+      }
+    }
+  }
   if (ref === undefined) return picker(await fetchList());
   if (isUuid(ref)) return { id: ref, name: ref };
 

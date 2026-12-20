@@ -3,10 +3,16 @@ import { spawn } from 'node:child_process';
 import { CliError, usageError } from '../core/errors';
 import { openUrl, portalUrl } from '../core/portal';
 import { isUuid, resolveResource } from '../core/resolve';
+import { findLink, linkedServers } from '../core/link';
 import { register } from '../registry';
 import { sanitize } from '../core/output';
 import { shortId } from '../ui/format';
 import { withTerminalReleased } from '../ui/input-guard';
+
+function contextServer() {
+  const linked = linkedServers(findLink());
+  return linked.length === 1 ? linked[0] : null;
+}
 
 async function openTarget(
   url: string,
@@ -23,13 +29,23 @@ register({
     {
       name: 'ref',
       required: false,
-      description: 'VM or server name/ID (opens the portal home when omitted)',
+      description:
+        'VM or server name/ID (default: the linked server, else the dashboard home)',
     },
   ],
   flags: {},
   scope: 'any',
   examples: ['bitqate open', 'bitqate open dizzy-puma'],
   async run(ctx) {
+    const linked = ctx.args.length ? null : contextServer();
+    if (linked) {
+      const url = portalUrl('server', linked.id);
+      if (!ctx.io.json && ctx.io.interactive) await openTarget(url, ctx.io);
+      return {
+        data: { url },
+        render: (d) => ({ lines: [`Opening ${linked.name} · ${d.url}`] }),
+      };
+    }
     if (!ctx.args.length) {
       const url = portalUrl('home');
       if (!ctx.io.json && ctx.io.interactive) await openTarget(url, ctx.io);
