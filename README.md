@@ -39,7 +39,7 @@ bun run build
 node dist/bitqate.js --help
 ```
 
-The bundle targets Node.js >= 20 and also runs under Bun.
+The bundle needs Node.js 24 or newer and also runs under Bun.
 
 ## Quick start
 
@@ -62,6 +62,24 @@ bitqate deploy --database postgres   # prints host, port, password and a connect
 bitqate vms create                   # a VPS, with an interactive wizard
 bitqate vms network dizzy-puma       # rDNS, DNS resolvers and IPv6 for a VPS
 ```
+
+`bitqate deploy` links the folder to its server in `.bitqate.json`. From then
+on, commands run in that folder (or below it) act on that server when you
+don't name one:
+
+```sh
+bitqate status                       # the linked server
+bitqate logs -f                      # follow its output
+bitqate env set API_KEY=secret --restart
+bitqate env pull .env.local          # write its variables to a dotenv file
+bitqate restart
+bitqate open                         # its dashboard page
+```
+
+`bitqate link [server]` links a folder to an existing server and
+`bitqate unlink` removes the link. `BITQATE_SERVER=<name>` overrides the link
+for one shell or CI job. Outside a linked folder, `bitqate status` and
+`bitqate ls` list everything you run.
 
 For CI and scripts, use an API token from **Settings → API tokens** instead:
 
@@ -95,37 +113,55 @@ and `bitqate schema` lists all of them for agents).
 | Scope | Unlocks | Notes |
 | --- | --- | --- |
 | `account:read` | `account`, `workspaces list`, `transactions list` | read-only |
-| `vms:read` | `vms list/get/os/nodes/networking/stats/wait`, `vms backups list` | read-only |
+| `vms:read` | `vms list/get/os/nodes/network/networking/stats/wait/ssh/open`, `vms backups list`, `vms ipv6 list`, `ssh` | read-only |
 | `vms:power` | `vms start/stop/restart` | |
-| `vms:write` | `vms create/resize/rename/auto-renew/renew/rdns`, `vms backups create` | **can charge your balance** |
+| `vms:write` | `vms create/resize/rename/auto-renew/renew/rdns/dns`, `vms ipv6 add/rdns/remove`, `vms backups create` | **can charge your balance**; `ipv6 remove` is destructive |
 | `vms:delete` | `vms delete/reinstall`, `vms backups restore/delete` | **destroys data** |
-| `servers:read` | `servers list/get/install-state/logs`, `servers backups list`, `servers deployments list/get/logs`, `servers health get`, `servers app get`, `servers db import-status`, `servers network get`, `servers public-access get` | read-only |
-| `servers:power` | `servers start/stop/restart` | |
-| `servers:write` | `servers create/renew/auto-renew/rename/resize/ports/startup/deploy`, `servers backups create`, `servers deployments redeploy/rollback`, `servers health set/clear`, `servers app set`, `servers db import`, `servers network enable/disable`, `servers public-access enable/disable` | **can charge your balance** |
+| `servers:read` | `servers list/get/install-state/logs/wait/open`, `logs`, `link`, `servers backups list`, `servers deployments list/get/logs`, `servers health get`, `servers app get`, `servers db import-status`, `servers network get`, `servers public-access get` | read-only |
+| `servers:power` | `servers start/stop/restart`, `restart` | |
+| `servers:write` | `deploy`, `env list/set/unset/pull`, `servers create/renew/auto-renew/rename/resize/ports/startup/deploy`, `servers backups create`, `servers deployments redeploy/rollback`, `servers health set/clear`, `servers app set`, `servers db import` (destructive), `servers network enable/disable`, `servers public-access enable/disable` | **can charge your balance** |
 | `servers:delete` | `servers delete/reinstall`, `servers backups restore/delete` | **destroys data** |
-| any valid token | `prices`, `vms nodes`, `vms os`, `servers regions`, `auth status` | catalog endpoints |
+| any valid token | `prices`, `vms nodes`, `vms os`, `servers regions`, `auth status`, `open`, `status`, `ls` | `status` and `ls` show what the token's read scopes allow |
 
 Deliberately absent from API tokens: changing passwords, console tickets,
 buying IP addresses, git connect/disconnect, and anything admin.
 
 ## Command reference
 
-Top level: `login`, `logout`, `deploy [path]`, `auth status|list|switch`, `account`,
-`workspaces list`, `transactions list`, `prices`, `schema`, `version`,
-`completion bash|zsh|fish`, `help <command>`.
+Top level: `login [--no-browser|--with-token|--token-stdin]`, `logout`,
+`deploy [path]` (alias `up`), `link [server]`, `unlink`, `status [server]`,
+`ls`, `open [name]`, `auth status|list|switch`, `account`,
+`workspaces list`, `transactions list [--workspace <id>] [--limit <n>]`,
+`prices`, `schema`, `version` (or `-v`), `completion bash|zsh|fish`,
+`help <command>`.
+
+Shortcuts: `logs` = `servers logs`, `restart` = `servers restart`,
+`ssh` = `vms ssh`, `up` = `deploy`.
 
 ```
+deploy   [path] [--server <name> | --new] [--image <ref> | --database <engine> | --game <name>]
+                [--name <n>] [--region <r>] [--memory-mb <n>] [--cpus <n>] [--disk-gb <n>]
+                [--env K=V ...] [--env-file <path>] [--dockerfile <path>] [--write-dockerfile]
+                [--compose | --compose-file <file>] [--no-platform-config] [--input k=v ...]
+                [--workspace <id>] [-m <text>] [--no-follow] [--wait-timeout <s>] [--dry-run]
+
+env      list [-s <server>]                        # `bitqate env` alone lists too
+env      set KEY=value ... [-f <.env>] [-s <server>] [--restart]
+env      unset KEY ... [-s <server>] [--restart]
+env      pull [file] [-s <server>]                 # default .env; --yes overwrites
+
 vms      list | get <id> | nodes | os [--node <id>]
 vms      create --node <n> --os <os> --memory-mb <n> --cpus <n> --disk-gb <n>
                 [--name <n>] [--ssh-key-file <path.pub>] [--workspace <id>]
-                [--auto-renew] [--wait] [--dry-run]
+                [--no-auto-renew] [--ipv6-only] [--wait] [--wait-timeout <s>] [--dry-run]
 vms      start|stop|restart <id> [--wait] [--wait-timeout <s>]
 vms      resize <id> [--memory-mb|--cpus|--disk-gb]
 vms      rename <id> <name> | auto-renew <id> on|off | renew <id>
 vms      reinstall <id> --os <id> | delete <id>        # destructive
 vms      backups list|create <id>
 vms      backups restore|delete <id> <token>          # destructive
-vms      network <id>                                  # interactive on a TTY
+vms      ssh <id> [--user <name>] [-- <ssh args>]
+vms      network <id> | networking <id>                # interactive on a TTY
 vms      rdns <id> [--address <ip>] [--hostname <name> | --clear]
 vms      dns <id> [--address <ip>] [--servers cloudflare|google|quad9|"<ip> <ip>" | --reset]
 vms      ipv6 list|add <id> [--block <prefix>]
@@ -140,18 +176,19 @@ servers  create --name <n> --region <daemonId> --memory-mb <n> --cpus <n>
                 --image <ref> | --database postgres|mysql|mongo|redis
                 | --egg-url <url> | --game <name> | --dockerfile <path> | --git
                 | --dir <path>
-                [--env K=V ...] [--startup <cmd>] [--workspace <id>]
-                [--wait] [--dry-run]
+                [--env K=V ...] [--env-file <path>] [--startup <cmd>] [--workspace <id>]
+                [--no-auto-renew] [--wait] [--wait-timeout <s>] [--dry-run]
 servers  start|stop|restart <id> [--wait] [--pull]
 servers  reinstall <id> [--image|--egg-url] | delete <id>   # destructive
 servers  renew <id> | auto-renew <id> on|off | rename <id> <name>
 servers  resize <id> [--memory-mb|--cpus|--disk-gb]
 servers  ports <id> [--port internal[:tcp|udp] ...]
-servers  startup <id> [--command <cmd>] [--env K=V ...]
+servers  startup <id> [--command <cmd>] [--env K=V ...] [--env-file <path>]
 servers  install-state <id> | wait <id> --status <s>
 servers  backups list|create <id>
 servers  backups restore|delete <id> <backupId>             # destructive
-servers  deploy <id> [--dir <path>] [--dockerfile <path>] [-m <text>] [--follow]
+servers  deploy <id> [--dir <path>] [--dockerfile <path>] [--write-dockerfile]
+                [-m <text>] [--follow] [--wait-timeout <s>]
 servers  deployments list <id> | get|logs <id> <deployId>
 servers  deployments redeploy|rollback <id> [deployId] [--follow]
 servers  logs <id> [-f] [--tail <n>] [--since 10m|<date>] [-t]
@@ -161,12 +198,16 @@ servers  health set <id> [--type http|tcp] [--path /healthz] [--interval <s>]
 servers  app get <id>
 servers  app set <id> [--port <n>] [--data-path <path>]
                 [--reset-port] [--reset-data-path]
-servers  db import <id> (--from-url <url> | --from-url-stdin)
+servers  db import <id> (--from-url <url> | --from-url-stdin)       # destructive
                 [--database <name>] [--replace] [--no-follow]
 servers  db import-status <id> <jobId>
 servers  network get <id> | enable <id> [--hostname <name>] | disable <id>
 servers  public-access get <id> | enable <id> | disable <id>
 ```
+
+Every `<id>` above is optional for servers in a linked folder. `env set`
+and `servers startup --env` add to the server's variables and keep the
+rest; variables apply on the next restart (`--restart` does it now).
 
 `servers logs` prints the container's own output; `-f` keeps streaming
 across restarts and redeploys until Ctrl-C (NDJSON `{"t","line"}` with
@@ -198,6 +239,10 @@ in the dashboard afterwards, or upload local code with
 ## Using with agents and CI
 
 - `BITQATE_TOKEN` supplies the token without touching the config file.
+- `BITQATE_SERVER` and `BITQATE_VM` pick the server or VM a command acts on
+  when you don't name one. `BITQATE_SERVER` wins over `.bitqate.json`.
+- `BITQATE_PROFILE` picks a profile like `--profile`. `NO_COLOR` turns
+  colour off and `FORCE_COLOR` turns it on when output isn't a terminal.
 - Global flags work in any position: `bitqate --json vms list` and
   `bitqate vms list --json` are equivalent, and `--profile ci` works
   before or after the command.
@@ -212,19 +257,24 @@ in the dashboard afterwards, or upload local code with
 - `bitqate schema` dumps every command, flag, scope and destructive marker as
   JSON — designed for tool discovery by agents.
 - Aliases work everywhere: `vm`/`srv`/`server` for `vms`/`servers`,
-  `ls`/`show`/`info`/`rm`/`new` for `list`/`get`/`delete`/`create`, and
-  `whoami` for `account`. They appear in help, completion and `schema`.
-- Any VM/server argument accepts a name, a short ID prefix, or a full
-  UUID. Names resolve via the list endpoint (needs the matching `:read`
+  `ls`/`show`/`info`/`rm`/`remove`/`destroy`/`new` for
+  `list`/`get`/`delete`/`create`, `vars` for `env`, and `whoami` for
+  `account`. They appear in help, completion and `schema`.
+- Any VM/server argument accepts a name, a short ID prefix, a full UUID,
+  or, in a folder deployed from a compose file or `bitqate.toml`, a service
+  name. Names resolve via the list endpoint (needs the matching `:read`
   scope); a UUID is used directly with no list call. Ambiguous matches
-  open a picker on a TTY or print the candidates otherwise.
+  open a picker on a TTY or print the candidates otherwise. With no
+  argument and no link, a TTY opens a picker; otherwise the command fails
+  with a usage error naming the ways to choose one.
 - On a TTY, `vms create` and `servers create` run interactive wizards
   (game-server catalog included: `--game paper`). `--dry-run` prints the
   request body instead of sending it; `--yes` skips the final confirm.
   Both return as soon as the API accepts the request; pass `--wait` to
   block until a VM is running or a game server has finished installing.
-- `vms ssh <name>` connects over SSH (with `--json` it prints
-  `{host, user, port, host_key_fingerprint}` instead), and `open <name>`
+- `ssh <name>` connects over SSH; arguments after `--` go to `ssh`
+  (`bitqate ssh box -- -L 8080:localhost:80`). With `--json` it prints
+  `{host, user, port, host_key_fingerprint}` instead. `open <name>`
   (or `vms open` / `servers open`) opens the dashboard in a browser.
 - `-y/--yes` is required for destructive commands when not on a TTY; on a
   TTY you're asked to type the resource name back.
