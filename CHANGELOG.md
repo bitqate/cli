@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.11.0](https://github.com/bitqate/cli/compare/v0.10.2...v0.11.0) (2026-12-20)
+
+
+### Features
+
+* act on the linked server or BITQATE_SERVER when none is named ([b28fcd2](https://github.com/bitqate/cli/commit/b28fcd27a6880a96c91dda52353ee76a7359eb9b))
+* add link, status, ls, env and top-level logs, ssh, restart and up ([55e9224](https://github.com/bitqate/cli/commit/55e922422bc91ffe3a5f72dbbc467949abe09e4a))
+
+
+### Bug Fixes
+
+* **help:** list version flag and section every servers command ([81de892](https://github.com/bitqate/cli/commit/81de892d2c2b226f37f249d48d4a5ba96ddcf6f0))
+* **servers:** add env vars without dropping the existing ones ([0d17afb](https://github.com/bitqate/cli/commit/0d17afbcf3e12ff409f4f7e1a8e3755865bba92e))
+* **ssh:** pass arguments after -- through to ssh ([fb2f85c](https://github.com/bitqate/cli/commit/fb2f85c682efa4093e82d6abe24eaf771dcb3968))
+
+
+### Performance Improvements
+
+* **compose:** wait for database ports in parallel ([e9886db](https://github.com/bitqate/cli/commit/e9886db21a4d2f2510bf99226ef28f192b1ae1a3))
+* enable the Node compile cache ([9fbe4cd](https://github.com/bitqate/cli/commit/9fbe4cdb88fd1f171519269ebe504a6e54299d66))
+
 ## [0.10.2](https://github.com/bitqate/cli/compare/v0.10.1...v0.10.2) (2026-12-15)
 
 
