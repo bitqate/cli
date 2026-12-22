@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.12.0](https://github.com/bitqate/cli/compare/v0.11.0...v0.12.0) (2026-12-22)
+
+
+### Features
+
+* **servers:** add schedules, console commands and kept backups ([b03f7ab](https://github.com/bitqate/cli/commit/b03f7ab0a87eaaaa07529610b49949fbad9e08a1))
+
+
+### Bug Fixes
+
+* **cli:** use the linked server when only the second argument is given ([eca73a2](https://github.com/bitqate/cli/commit/eca73a2ee528e6862052a05e3bf2f782c3646253))
+* **servers:** use the linked server for schedules, commands and kept backups ([2e6c517](https://github.com/bitqate/cli/commit/2e6c517be25c57629af4d82952ca42ab8e1bb78b))
+
 ## [0.11.0](https://github.com/bitqate/cli/compare/v0.10.2...v0.11.0) (2026-12-20)
 
 
