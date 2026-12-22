@@ -212,7 +212,7 @@ const GROUP_SECTIONS: Record<string, [string, string[]][]> = {
       ],
     ],
     ['Power', ['start', 'stop', 'restart']],
-    ['Connect', ['logs', 'open']],
+    ['Connect', ['logs', 'command', 'open']],
     [
       'Deploy',
       [
@@ -250,14 +250,37 @@ const GROUP_SECTIONS: Record<string, [string, string[]][]> = {
     ['Database', ['db import', 'db import-status']],
     [
       'Backups',
-      ['backups list', 'backups create', 'backups restore', 'backups delete'],
+      [
+        'backups list',
+        'backups create',
+        'backups restore',
+        'backups delete',
+        'backups keep',
+        'backups release',
+      ],
+    ],
+    [
+      'Schedules',
+      [
+        'schedules list',
+        'schedules create',
+        'schedules enable',
+        'schedules disable',
+        'schedules run',
+        'schedules delete',
+      ],
     ],
     ['Info', ['regions', 'install-state', 'wait']],
   ],
   'servers deployments': [
     ['Deployments', ['list', 'get', 'logs', 'redeploy', 'rollback']],
   ],
-  'servers backups': [['Backups', ['list', 'create', 'restore', 'delete']]],
+  'servers backups': [
+    ['Backups', ['list', 'create', 'restore', 'delete', 'keep', 'release']],
+  ],
+  'servers schedules': [
+    ['Schedules', ['list', 'create', 'enable', 'disable', 'run', 'delete']],
+  ],
   auth: [
     ['Profiles', ['login', 'logout', 'list', 'switch']],
     ['Info', ['status']],
