@@ -117,9 +117,9 @@ and `bitqate schema` lists all of them for agents).
 | `vms:power` | `vms start/stop/restart` | |
 | `vms:write` | `vms create/resize/rename/auto-renew/renew/rdns/dns`, `vms ipv6 add/rdns/remove`, `vms backups create` | **can charge your balance**; `ipv6 remove` is destructive |
 | `vms:delete` | `vms delete/reinstall`, `vms backups restore/delete` | **destroys data** |
-| `servers:read` | `servers list/get/install-state/logs/wait/open`, `logs`, `link`, `servers backups list`, `servers deployments list/get/logs`, `servers health get`, `servers app get`, `servers db import-status`, `servers network get`, `servers public-access get` | read-only |
-| `servers:power` | `servers start/stop/restart`, `restart` | |
-| `servers:write` | `deploy`, `env list/set/unset/pull`, `servers create/renew/auto-renew/rename/resize/ports/startup/deploy`, `servers backups create`, `servers deployments redeploy/rollback`, `servers health set/clear`, `servers app set`, `servers db import` (destructive), `servers network enable/disable`, `servers public-access enable/disable` | **can charge your balance** |
+| `servers:read` | `servers list/get/install-state/logs/wait/open`, `logs`, `link`, `servers backups list`, `servers schedules list`, `servers deployments list/get/logs`, `servers health get`, `servers app get`, `servers db import-status`, `servers network get`, `servers public-access get` | read-only |
+| `servers:power` | `servers start/stop/restart`, `restart`, `servers command`, `servers schedules run` | |
+| `servers:write` | `deploy`, `env list/set/unset/pull`, `servers create/renew/auto-renew/rename/resize/ports/startup/deploy`, `servers backups create/keep/release`, `servers schedules create/enable/disable/delete` (power and command steps also need `servers:power`), `servers deployments redeploy/rollback`, `servers health set/clear`, `servers app set`, `servers db import` (destructive), `servers network enable/disable`, `servers public-access enable/disable` | **can charge your balance** |
 | `servers:delete` | `servers delete/reinstall`, `servers backups restore/delete` | **destroys data** |
 | any valid token | `prices`, `vms nodes`, `vms os`, `servers regions`, `auth status`, `open`, `status`, `ls` | `status` and `ls` show what the token's read scopes allow |
 
@@ -187,6 +187,13 @@ servers  startup <id> [--command <cmd>] [--env K=V ...] [--env-file <path>]
 servers  install-state <id> | wait <id> --status <s>
 servers  backups list|create <id>
 servers  backups restore|delete <id> <backupId>             # destructive
+servers  backups keep|release <id> <backupId>
+servers  schedules list <id>
+servers  schedules create <id> --do <step> [--do <step> ...] [--name <n>]
+                (--every daily|weekly|<weekday>|<n>h [--at HH:MM] | --cron <expr>)
+                [--timezone <zone>] [--keep <n>] [--only-when-online]
+servers  schedules run|enable|disable|delete <id> <schedule>
+servers  command <id> "<command>"
 servers  deploy <id> [--dir <path>] [--dockerfile <path>] [--write-dockerfile]
                 [-m <text>] [--follow] [--wait-timeout <s>]
 servers  deployments list <id> | get|logs <id> <deployId>
@@ -208,6 +215,9 @@ servers  public-access get <id> | enable <id> | disable <id>
 Every `<id>` above is optional for servers in a linked folder. `env set`
 and `servers startup --env` add to the server's variables and keep the
 rest; variables apply on the next restart (`--restart` does it now).
+
+Schedule steps run in order: `backup`, `start`, `stop`, `restart`,
+`"wait 5m"` or `"command <text>"`. A run stops at the first step that fails.
 
 `servers logs` prints the container's own output; `-f` keeps streaming
 across restarts and redeploys until Ctrl-C (NDJSON `{"t","line"}` with

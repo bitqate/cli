@@ -25,8 +25,14 @@ const done = (message: string) => (_: unknown, ui: IoContext) => ({
 const resolveServer = (ctx: RunContext) =>
   resolveResource(ctx, 'servers', ctx.args[0], ctx.io.theme);
 
-async function resolveSchedule(ctx: RunContext, serverId: string) {
-  const ref = ctx.args[1];
+async function resolveTarget(ctx: RunContext) {
+  const [server, target] =
+    ctx.args.length > 1 ? ctx.args : [undefined, ctx.args[0]];
+  const resolved = await resolveResource(ctx, 'servers', server, ctx.io.theme);
+  return { ...resolved, target };
+}
+
+async function resolveSchedule(ctx: RunContext, serverId: string, ref: string) {
   const resp = await ctx.api().get(['servers', serverId, 'schedules']);
   const all: any[] = resp?.schedules ?? [];
   const exact = all.filter((s) => s.id === ref || s.name === ref);
@@ -172,8 +178,8 @@ for (const enabled of [true, false]) {
     scope: 'servers:write',
     examples: [`bitqate servers schedules ${verb} api Nightly`],
     async run(ctx) {
-      const { id } = await resolveServer(ctx);
-      const s = await resolveSchedule(ctx, id);
+      const { id, target } = await resolveTarget(ctx);
+      const s = await resolveSchedule(ctx, id, target);
       const resp = await ctx.api().put(['servers', id, 'schedules', s.id], {
         name: s.name,
         cron: s.cron,
@@ -199,8 +205,8 @@ register({
   scope: 'servers:power',
   examples: ['bitqate servers schedules run api Nightly'],
   async run(ctx) {
-    const { id } = await resolveServer(ctx);
-    const s = await resolveSchedule(ctx, id);
+    const { id, target } = await resolveTarget(ctx);
+    const s = await resolveSchedule(ctx, id, target);
     const resp = await ctx
       .api()
       .post(['servers', id, 'schedules', s.id, 'run']);
@@ -221,8 +227,8 @@ register({
   confirmInside: true,
   examples: ['bitqate servers schedules delete api Nightly --yes'],
   async run(ctx) {
-    const { id } = await resolveServer(ctx);
-    const s = await resolveSchedule(ctx, id);
+    const { id, target } = await resolveTarget(ctx);
+    const s = await resolveSchedule(ctx, id, target);
     await confirmDestroy(ctx, `schedule ${sanitize(s.name)}`);
     await ctx.api().delete(['servers', id, 'schedules', s.id]);
     return {
@@ -247,10 +253,10 @@ for (const locked of [true, false]) {
     scope: 'servers:write',
     examples: [`bitqate servers backups ${verb} api bak_1`],
     async run(ctx) {
-      const { id } = await resolveServer(ctx);
+      const { id, target } = await resolveTarget(ctx);
       const resp = await ctx
         .api()
-        .patch(['servers', id, 'backups', ctx.args[1]], { locked });
+        .patch(['servers', id, 'backups', target], { locked });
       return {
         data: resp?.backup,
         render: done(locked ? 'Backup kept' : 'Backup released'),
@@ -270,8 +276,8 @@ register({
   scope: 'servers:power',
   examples: ['bitqate servers command mc "say Hello"'],
   async run(ctx) {
-    const { id, name } = await resolveServer(ctx);
-    await ctx.api().post(['servers', id, 'command'], { command: ctx.args[1] });
+    const { id, name, target } = await resolveTarget(ctx);
+    await ctx.api().post(['servers', id, 'command'], { command: target });
     return { data: { id, sent: true }, render: done(`Sent to ${name}`) };
   },
 });
