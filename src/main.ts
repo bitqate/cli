@@ -1,5 +1,7 @@
 import {
   destructiveGate,
+  bindArgs,
+  checkPathArgs,
   parseCommandLine,
   splitGlobalFlags,
   suggest,
@@ -241,13 +243,8 @@ export async function main(argv: string[]): Promise<number> {
     return 0;
   }
 
-  if (command.scope !== null && positionals.length > 0) {
-    const variadic = command.args[command.args.length - 1]?.variadic;
-    const checked = variadic
-      ? positionals.slice(0, command.args.length - 1)
-      : positionals;
-    for (const pos of checked) encodePathSegment(pos);
-  }
+  const args = bindArgs(command, positionals);
+  if (command.scope !== null) checkPathArgs(command, args);
 
   const config = loadConfig();
   let auth = resolveAuth(config, { profile: flags.profile });
@@ -315,7 +312,7 @@ export async function main(argv: string[]): Promise<number> {
   };
 
   if (command.destructive && !command.confirmInside && !flags['dry-run']) {
-    await confirmDestructive(positionals[0], io);
+    await confirmDestructive(args[0], io);
   }
 
   try {
@@ -324,7 +321,7 @@ export async function main(argv: string[]): Promise<number> {
         api,
         config,
         auth,
-        args: positionals,
+        args,
         flags,
         io,
       });

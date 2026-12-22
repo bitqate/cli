@@ -8,6 +8,7 @@ export interface ArgSpec {
   required?: boolean;
   variadic?: boolean;
   description?: string;
+  freeText?: boolean;
 }
 
 export interface FlagSpec {

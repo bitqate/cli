@@ -1,3 +1,4 @@
+import { encodePathSegment } from './validate';
 import { parseArgs } from 'node:util';
 import type { Command } from '../registry';
 import { usageError } from './errors';
@@ -202,4 +203,25 @@ export function parseCommandLine(
   }
 
   return { flags, positionals };
+}
+
+export function bindArgs(cmd: Command, positionals: string[]): string[] {
+  const [first, second] = cmd.args;
+  const targetOnly =
+    cmd.args.length === 2 &&
+    positionals.length === 1 &&
+    first.required === false &&
+    second.required !== false &&
+    !second.variadic;
+  return targetOnly
+    ? [undefined as unknown as string, positionals[0]]
+    : positionals;
+}
+
+export function checkPathArgs(cmd: Command, args: string[]): void {
+  args.forEach((arg, i) => {
+    const spec = cmd.args[Math.min(i, cmd.args.length - 1)];
+    if (arg !== undefined && !spec?.variadic && !spec?.freeText)
+      encodePathSegment(arg);
+  });
 }
