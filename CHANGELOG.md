@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/bitqate/cli/compare/v0.14.0...v0.15.0) (2026-12-23)
+
+
+### Features
+
+* **cli:** fit output to the terminal and show new versions sooner ([2e34ffd](https://github.com/bitqate/cli/commit/2e34ffd5bff72b85ea9996fccb41beb3895a475a))
+
 ## [0.14.0](https://github.com/bitqate/cli/compare/v0.13.0...v0.14.0) (2026-12-23)
 
 
