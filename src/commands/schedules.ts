@@ -90,7 +90,11 @@ register({
   summary: 'Back up, restart or run commands on a schedule',
   args: [SERVER_ARG],
   flags: {
-    name: { type: 'string', description: 'Name (default: "Schedule")' },
+    name: {
+      type: 'string',
+      placeholder: 'name',
+      description: 'Name (default: "Schedule")',
+    },
     do: {
       type: 'string',
       multiple: true,

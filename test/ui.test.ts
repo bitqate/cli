@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import fs from 'node:fs';
+import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import {
   detectLevel,
@@ -331,9 +333,11 @@ describe('non-tty contract', () => {
 describe('command help placeholders', () => {
   test('no <value> placeholder remains in any command help', async () => {
     const { commandHelp } = await import('../src/ui/help');
+    const dir = path.join(import.meta.dir, '../src/commands');
+    for (const file of fs.readdirSync(dir)) await import(path.join(dir, file));
     for (const cmd of commands) {
       const out = commandHelp(cmd, theme);
-      expect(out).not.toContain('<value>');
+      expect(out, cmd.path.join(' ')).not.toContain('<value>');
     }
   });
 });
