@@ -19,8 +19,9 @@
   },
   "scripts": {
     "dev": "bun run src/index.ts",
-    "build": "bun build src/index.ts --target=node --outfile=dist/bitqate.js --banner='#!/usr/bin/env node'",
-    "build:binaries": "bun build --compile src/index.ts --target=bun-linux-x64 --outfile=dist/bin/bitqate-linux-x64 && bun build --compile src/index.ts --target=bun-linux-arm64 --outfile=dist/bin/bitqate-linux-arm64 && bun build --compile src/index.ts --target=bun-darwin-x64 --outfile=dist/bin/bitqate-darwin-x64 && bun build --compile src/index.ts --target=bun-darwin-arm64 --outfile=dist/bin/bitqate-darwin-arm64 && bun build --compile src/index.ts --target=bun-windows-x64 --outfile=dist/bin/bitqate-windows-x64.exe",
+    "build": "rm -rf dist/chunks && bun build src/index.ts --target=node --splitting --outdir=dist --entry-naming=bitqate.js --chunk-naming='chunks/[name]-[hash].js'",
+    "build:bundle": "bun build src/index.ts --target=node --outfile=dist/bundle/bitqate.js",
+    "build:binaries": "bun build --compile --minify --bytecode src/index.ts --target=bun-linux-x64 --outfile=dist/bin/bitqate-linux-x64 && bun build --compile --minify --bytecode src/index.ts --target=bun-linux-arm64 --outfile=dist/bin/bitqate-linux-arm64 && bun build --compile --minify --bytecode src/index.ts --target=bun-darwin-x64 --outfile=dist/bin/bitqate-darwin-x64 && bun build --compile --minify --bytecode src/index.ts --target=bun-darwin-arm64 --outfile=dist/bin/bitqate-darwin-arm64 && bun build --compile --minify --bytecode src/index.ts --target=bun-windows-x64 --outfile=dist/bin/bitqate-windows-x64.exe",
     "build:wheels": "python3 scripts/build_wheels.py",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint",

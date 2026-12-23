@@ -1,7 +1,10 @@
+#!/usr/bin/env node
 import module from 'node:module';
 
 if (!process.versions.bun) module.enableCompileCache?.();
 
-const { run } = await import('./main');
-const code = await run(process.argv.slice(2));
-process.exitCode = code;
+import('./main')
+  .then(({ run }) => run(process.argv.slice(2)))
+  .then((code) => {
+    process.exitCode = code;
+  });
