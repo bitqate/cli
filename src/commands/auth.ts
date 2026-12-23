@@ -17,22 +17,10 @@ const SCOPE_ORDER = (s: string) => {
   return 3;
 };
 
-function scopeRows(scopes: string[]): [string, string][] {
-  const sorted = [...scopes].sort(
-    (x, y) => SCOPE_ORDER(x) - SCOPE_ORDER(y) || x.localeCompare(y),
-  );
-  const width = process.stdout.columns ?? 80;
-  const rows: [string, string][] = [];
-  let line = '';
-  for (const s of sorted) {
-    const next = line ? `${line}, ${s}` : s;
-    if (`  Scopes  ${next}`.length > Math.max(40, width) && line) {
-      rows.push(['Scopes', `${line},`]);
-      line = s;
-    } else line = next;
-  }
-  rows.push(['Scopes', line]);
-  return rows.map((r, i) => (i ? ['', r[1]] : r));
+function scopeList(scopes: string[]): string {
+  return [...scopes]
+    .sort((x, y) => SCOPE_ORDER(x) - SCOPE_ORDER(y) || x.localeCompare(y))
+    .join(', ');
 }
 
 function formatExpiry(expiresAt: number | null | undefined): string {
@@ -260,7 +248,7 @@ register({
             ['Profile', d.profile],
             ['API', d.api_url],
             ['Key ID', d.key_id],
-            ...scopeRows(d.scopes ?? []),
+            ['Scopes', scopeList(d.scopes ?? [])],
             ['Expires', d.expires_at ? formatExpiry(d.expires_at) : 'never'],
           ],
         },

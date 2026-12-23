@@ -10,6 +10,7 @@ import { resolveOption } from '../core/resolve';
 import { priceMap, serverMonthly } from '../core/pricing';
 import { confirm } from '../ui/prompts';
 import { task } from '../ui/spinner';
+import { PLAN_COLUMNS, printTable } from '../ui/table';
 import { sanitize } from '../core/output';
 
 export const COMPOSE_FILES = [
@@ -238,15 +239,7 @@ export async function runCompose(
       data: dryRunPlan(plan, region, prices),
       render: (d: any) => ({
         table: {
-          columns: [
-            'service',
-            'kind',
-            'source',
-            'ram',
-            'cpu',
-            'disk',
-            'monthly',
-          ],
+          columns: PLAN_COLUMNS,
           rows: plan.services.map((s) => [
             s.name,
             s.kind,
@@ -263,7 +256,7 @@ export async function runCompose(
   }
 
   const table = {
-    columns: ['service', 'kind', 'source', 'ram', 'cpu', 'disk', 'monthly'],
+    columns: PLAN_COLUMNS,
     rows: plan.services.map((s) => [
       s.name,
       s.kind,
@@ -274,12 +267,8 @@ export async function runCompose(
       money(s),
     ]),
   };
-  for (const l of [
-    table.columns.join('  '),
-    ...table.rows.map((r) => r.join('  ')),
-    ...allWarnings.map((w) => `! ${w}`),
-  ])
-    process.stderr.write(sanitize(l) + '\n');
+  printTable(table, ctx.io.theme, process.stderr);
+  for (const w of allWarnings) process.stderr.write(`! ${sanitize(w)}\n`);
   if (
     ctx.io.interactive &&
     !ctx.flags.yes &&
@@ -475,7 +464,13 @@ export async function runCompose(
       },
       render: (_d: any) => ({
         table: {
-          columns: ['service', 'kind', 'name', 'address', 'hostname'],
+          columns: [
+            { title: 'Service', truncate: true },
+            { title: 'Kind', priority: 2 },
+            { title: 'Name', priority: 3, truncate: true },
+            { title: 'Address', priority: 6 },
+            { title: 'Hostname', priority: 5 },
+          ],
           rows: results.map((r) => [
             String(r.name),
             String(r.kind),

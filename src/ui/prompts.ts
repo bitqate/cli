@@ -1,5 +1,6 @@
 import type { Readable, Writable } from 'node:stream';
 import { CliError } from '../core/errors';
+import { displayWidth, terminalRows, terminalWidth, truncate } from './layout';
 import type { Theme, Tone } from './theme';
 import { claimInput, guardEngaged } from './input-guard';
 
@@ -151,34 +152,50 @@ class KeyReader {
   }
 }
 
-const ANSI = new RegExp('\\x1b\\[[0-9;?]*[A-Za-z]', 'g');
+const PAGE = 8;
 
 function visualRows(line: string, columns: number): number {
-  const width = line.replace(ANSI, '').length;
-  return Math.max(1, Math.ceil(width / Math.max(1, columns)));
+  return Math.max(1, Math.ceil(displayWidth(line) / columns));
 }
 
 class Frame {
-  rows = 0;
-  constructor(private readonly io: PromptIO) {}
+  private lines: string[] = [];
+  private readonly redraw = () => this.draw();
 
-  private columns(): number {
-    const cols = (this.io.output as any).columns;
-    return typeof cols === 'number' && cols > 0 ? cols : 80;
+  constructor(
+    private readonly io: PromptIO,
+    private readonly render: (columns: number) => string[],
+  ) {
+    io.output.on('resize', this.redraw);
   }
 
-  write(lines: string[]) {
+  private columns(): number {
+    return terminalWidth(this.io.output as any);
+  }
+
+  draw() {
     this.clear();
-    this.io.output.write(`${lines.join('\n')}\n`);
-    const cols = this.columns();
-    this.rows = lines.reduce((n, l) => n + visualRows(l, cols), 0);
+    this.lines = this.render(this.columns());
+    this.io.output.write(`${this.lines.join('\n')}\n`);
   }
 
   clear() {
-    if (!this.rows) return;
-    this.io.output.write(`\x1b[${this.rows}A\r\x1b[J`);
-    this.rows = 0;
+    if (!this.lines.length) return;
+    const cols = this.columns();
+    const rows = this.lines.reduce((n, l) => n + visualRows(l, cols), 0);
+    this.io.output.write(`\x1b[${rows}A\r\x1b[J`);
+    this.lines = [];
   }
+
+  close() {
+    this.io.output.off('resize', this.redraw);
+    this.clear();
+  }
+}
+
+function eraseLine(io: PromptIO, line: string): string {
+  const up = visualRows(line, terminalWidth(io.output as any)) - 1;
+  return `${up ? `\x1b[${up}A` : ''}\r\x1b[J`;
 }
 
 export interface SelectOption<T = string> {
@@ -198,9 +215,10 @@ export interface SelectOpts<T = string> {
 export function select<T>(opts: SelectOpts<T>, theme: Theme): Promise<T> {
   const io = opts.io ?? { input: process.stdin, output: process.stderr };
   const filterable = opts.options.length > 7;
-  const frame = new Frame(io);
   let index = Math.max(0, Math.min(opts.initial ?? 0, opts.options.length - 1));
-  let offset = index >= 8 ? index - 7 : 0;
+  let offset = 0;
+  const page = () =>
+    Math.max(3, Math.min(PAGE, terminalRows(io.output as any) - 3));
   let filter = '';
   const filtered = () =>
     filter
@@ -212,35 +230,42 @@ export function select<T>(opts: SelectOpts<T>, theme: Theme): Promise<T> {
   const paint = (t: Tone, s: string) => theme.paint(t, s);
   const pointer = theme.glyph('pointer');
 
-  const rows = () => {
+  const rows = (columns: number) => {
     const list = filtered();
+    if (index < offset) offset = index;
+    if (index >= offset + page()) offset = index - page() + 1;
     const q = filterable
       ? ` ${paint('muted', `(${filter || 'type to filter'})`)}`
       : '';
     const lines = [`${paint('brand', '?')} ${opts.message}${q}`];
-    const visible = list.slice(offset, offset + 8);
-    const hintAt = Math.max(...visible.map((o) => o.label.length), 0) + 4;
+    const visible = list.slice(offset, offset + page());
+    const hintAt =
+      Math.max(...visible.map((o) => displayWidth(o.label)), 0) + 4;
     visible.forEach((o, i) => {
       const active = offset + i === index;
       const showHint = o.hint && o.hint !== o.label;
       const hint = showHint
-        ? ' '.repeat(Math.max(1, hintAt - o.label.length)) +
+        ? ' '.repeat(Math.max(1, hintAt - displayWidth(o.label))) +
           paint('muted', o.hint!)
         : '';
       lines.push(
-        `${active ? paint('brand', pointer) : ' '} ${active ? paint('strong', o.label) : o.label}${hint}`,
+        truncate(
+          `${active ? paint('brand', pointer) : ' '} ${active ? paint('strong', o.label) : o.label}${hint}`,
+          columns - 1,
+        ),
       );
     });
     if (!list.length) lines.push(`  ${paint('muted', 'no matches')}`);
     return lines;
   };
+  const frame = new Frame(io, rows);
 
   io.output.write(HIDE_CURSOR);
   const reader = new KeyReader(io, (k) => {
     const list = filtered();
     if (k.name === 'cancel') {
       reader.close();
-      frame.clear();
+      frame.close();
       io.output.write(SHOW_CURSOR);
       fail(new CliError('cancelled', 'Cancelled.'));
       return;
@@ -249,7 +274,7 @@ export function select<T>(opts: SelectOpts<T>, theme: Theme): Promise<T> {
       const item = list[index];
       if (!item) return;
       reader.close();
-      frame.clear();
+      frame.close();
       io.output.write(
         `${paint('success', theme.glyph('check'))} ${opts.label ?? opts.message}  ${paint('muted', item.label)}\n${SHOW_CURSOR}`,
       );
@@ -269,9 +294,7 @@ export function select<T>(opts: SelectOpts<T>, theme: Theme): Promise<T> {
       filter = filter.slice(0, -1);
       index = 0;
     }
-    if (index < offset) offset = index;
-    if (index >= offset + 8) offset = index - 7;
-    frame.write(rows());
+    frame.draw();
   });
 
   let done!: (v: T) => void;
@@ -280,7 +303,7 @@ export function select<T>(opts: SelectOpts<T>, theme: Theme): Promise<T> {
     done = resolve;
     fail = reject;
   });
-  frame.write(rows());
+  frame.draw();
   return result;
 }
 
@@ -296,7 +319,6 @@ export function text(
   theme: Theme,
 ): Promise<string> {
   const io = opts.io ?? { input: process.stdin, output: process.stderr };
-  const frame = new Frame(io);
   let value = '';
   let error: string | null = null;
   const paint = theme.paint.bind(theme);
@@ -310,6 +332,7 @@ export function text(
       );
     return lines;
   };
+  const frame = new Frame(io, rows);
 
   let done!: (v: string) => void;
   let fail!: (e: Error) => void;
@@ -320,7 +343,7 @@ export function text(
   const reader = new KeyReader(io, (k) => {
     if (k.name === 'cancel') {
       reader.close();
-      frame.clear();
+      frame.close();
       fail(new CliError('cancelled', 'Cancelled.'));
       return;
     }
@@ -329,11 +352,11 @@ export function text(
       const err = opts.validate ? opts.validate(v) : null;
       if (err) {
         error = err;
-        frame.write(rows());
+        frame.draw();
         return;
       }
       reader.close();
-      frame.clear();
+      frame.close();
       io.output.write(
         `${paint('success', theme.glyph('check'))} ${opts.label ?? opts.message}  ${paint('muted', v || (opts.blankLabel ?? 'none'))}\n`,
       );
@@ -343,9 +366,9 @@ export function text(
     if (k.name === 'backspace') value = value.slice(0, -1);
     else if (k.name === 'char') value += k.ch;
     error = null;
-    frame.write(rows());
+    frame.draw();
   });
-  frame.write(rows());
+  frame.draw();
   return result;
 }
 
@@ -362,9 +385,8 @@ export function confirm(
   const io = opts.io ?? { input: process.stdin, output: process.stderr };
   const paint = theme.paint.bind(theme);
   const suffix = opts.default === false ? '[y/N]' : '[Y/n]';
-  io.output.write(
-    `${paint('brand', '?')} ${opts.message} ${paint('muted', suffix)} `,
-  );
+  const question = `${paint('brand', '?')} ${opts.message} ${paint('muted', suffix)} `;
+  io.output.write(question);
   let done!: (v: boolean) => void;
   let fail!: (e: Error) => void;
   const result = new Promise<boolean>((resolve, reject) => {
@@ -382,7 +404,7 @@ export function confirm(
       const v = opts.default !== false;
       reader.close();
       io.output.write(
-        `\r\x1b[K${paint('success', theme.glyph('check'))} ${opts.label ?? opts.message}  ${paint('muted', opts.answerText ?? (v ? 'yes' : 'no'))}\n`,
+        `${eraseLine(io, question)}${paint('success', theme.glyph('check'))} ${opts.label ?? opts.message}  ${paint('muted', opts.answerText ?? (v ? 'yes' : 'no'))}\n`,
       );
       done(v);
       return;
@@ -393,7 +415,7 @@ export function confirm(
         const v = c === 'y';
         reader.close();
         io.output.write(
-          `\r\x1b[K${paint('success', theme.glyph('check'))} ${opts.label ?? opts.message}  ${paint('muted', opts.answerText ?? (v ? 'yes' : 'no'))}\n`,
+          `${eraseLine(io, question)}${paint('success', theme.glyph('check'))} ${opts.label ?? opts.message}  ${paint('muted', opts.answerText ?? (v ? 'yes' : 'no'))}\n`,
         );
         done(v);
       }
@@ -409,12 +431,16 @@ export function password(
   const io = opts.io ?? { input: process.stdin, output: process.stderr };
   const paint = theme.paint.bind(theme);
   let value = '';
+  const prefix = `${paint('brand', '?')} ${opts.message} `;
+  let shown = prefix;
   const render = () => {
-    io.output.write(
-      `\r\x1b[K${paint('brand', '?')} ${opts.message} ${theme.glyph('bullet').repeat(value.length)}`,
-    );
+    const cols = terminalWidth(io.output as any);
+    const room = Math.max(1, cols - (displayWidth(prefix) % cols) - 1);
+    const erase = eraseLine(io, shown);
+    shown = `${prefix}${theme.glyph('bullet').repeat(Math.min(value.length, room))}`;
+    io.output.write(`${erase}${shown}`);
   };
-  io.output.write(`${paint('brand', '?')} ${opts.message} `);
+  io.output.write(prefix);
   let done!: (v: string) => void;
   let fail!: (e: Error) => void;
   const result = new Promise<string>((resolve, reject) => {

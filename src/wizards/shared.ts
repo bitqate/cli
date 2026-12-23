@@ -3,6 +3,7 @@ import { sanitize } from '../core/output';
 import type { Theme } from '../ui/theme';
 import { confirm, select } from '../ui/prompts';
 import { money, moneyMo } from '../ui/format';
+import { definitions, layoutWidth } from '../ui/layout';
 import type { RunContext } from '../registry';
 
 export function answered(theme: Theme, label: string, value: string): void {
@@ -83,11 +84,16 @@ export function reviewBlock(
 ): void {
   process.stderr.write(`\n${theme.paint('strong', 'Review')}\n\n`);
   const w = Math.max(...fields.map(([l]) => l.length));
-  for (const [l, v] of fields)
-    if (v !== undefined && v !== '')
-      process.stderr.write(
-        `  ${theme.paint('muted', l.padEnd(w))}  ${sanitize(v)}\n`,
-      );
+  const shown = definitions(
+    fields
+      .filter(([, v]) => v)
+      .map(([l, v]) => ({
+        term: theme.paint('muted', l.padEnd(w)),
+        text: sanitize(v as string),
+      })),
+    { width: layoutWidth(process.stderr) },
+  );
+  process.stderr.write(`${shown.join('\n')}\n`);
   if (monthly == null) {
     process.stderr.write(
       `\n  ${theme.paint('strong', 'Total')}  ${theme.paint('muted', 'price unavailable')}\n`,

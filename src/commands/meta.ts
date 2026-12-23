@@ -15,7 +15,7 @@ import pkg from '../../package.json' with { type: 'json' };
 import {
   currentUpdateCommand,
   isNewer,
-  readUpdateCheckCache,
+  latestVersion,
 } from '../core/update-check';
 
 function completionScript(shell: string): string {
@@ -142,11 +142,11 @@ register({
   scope: null,
   examples: ['bitqate version'],
   async run() {
-    const cached = readUpdateCheckCache();
+    const newest = await latestVersion();
     const latest =
-      cached?.latest && isNewer(cached.latest, pkg.version)
+      newest && isNewer(newest, pkg.version)
         ? {
-            version: cached.latest,
+            version: newest,
             command: currentUpdateCommand(),
           }
         : null;
@@ -156,7 +156,7 @@ register({
         lines: [
           `bitqate ${d.version}`,
           ...(latest
-            ? [`latest ${latest.version} (update available: ${latest.command})`]
+            ? [`${latest.version} is available`, `Update: ${latest.command}`]
             : []),
         ],
       }),

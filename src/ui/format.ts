@@ -83,13 +83,6 @@ export function shortId(id: string): string {
   return id.slice(0, 8);
 }
 
-export function truncate(s: string, width: number): string {
-  if (width <= 0) return '';
-  if (s.length <= width) return s;
-  if (width === 1) return '…';
-  return `${s.slice(0, width - 1)}…`;
-}
-
 export function elapsed(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);

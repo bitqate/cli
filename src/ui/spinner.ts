@@ -1,5 +1,6 @@
 import { CliError } from '../core/errors';
 import { elapsed } from './format';
+import { terminalWidth, truncate } from './layout';
 import type { Theme } from './theme';
 
 const SHOW_AFTER_MS = 120;
@@ -48,7 +49,11 @@ export class Spinner {
     const extra = this.extra
       ? `  ${this.theme.paint('muted', this.extra)}`
       : '';
-    this.out.write(`\r\x1b[K${f} ${this.label}${extra}${tail}`);
+    const line = truncate(
+      `${f} ${this.label}${extra}${tail}`,
+      terminalWidth(this.out) - 1,
+    );
+    this.out.write(`\r\x1b[K${line}`);
   }
 
   update(extra: string) {

@@ -333,7 +333,11 @@ register({
       data,
       render: (rows: any[]) => ({
         table: {
-          columns: [{ title: 'ID' }, { title: 'Name' }, { title: 'Location' }],
+          columns: [
+            { title: 'ID' },
+            { title: 'Name', priority: 7, truncate: true },
+            { title: 'Location' },
+          ],
           rows: rows.map((d) => [d.id ?? '', d.name ?? '', d.location ?? '']),
           footer: rows.length ? undefined : 'No regions available.',
         },

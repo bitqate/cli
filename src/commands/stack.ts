@@ -24,6 +24,7 @@ import type {
 import { confirm, password, text } from '../ui/prompts';
 import { task } from '../ui/spinner';
 import { assignedPort, readComposeLink, writeComposeLink } from './compose';
+import { PLAN_COLUMNS, printTable } from '../ui/table';
 import type { ComposeLink } from './compose';
 
 type Kind = 'database' | 'image' | 'build';
@@ -193,15 +194,6 @@ export async function runStack(
       m === null ? 'prices need a login' : `$${m.toFixed(2)}/mo`,
     ];
   });
-  const columns = [
-    'service',
-    'kind',
-    'source',
-    'ram',
-    'cpu',
-    'disk',
-    'monthly',
-  ];
   const total = config.services.reduce((t, s) => t + (monthly(s) ?? 0), 0);
 
   if (ctx.flags['dry-run']) {
@@ -227,7 +219,7 @@ export async function runStack(
       },
       render: () => ({
         table: {
-          columns,
+          columns: PLAN_COLUMNS,
           rows,
           footer: `region ${region}${prices ? ` — total $${total.toFixed(2)}/mo` : ''}`,
         },
@@ -240,8 +232,7 @@ export async function runStack(
     await promptInputs(ctx, config, provided),
   );
 
-  for (const l of [columns.join('  '), ...rows.map((r) => r.join('  '))])
-    process.stderr.write(`${sanitize(l)}\n`);
+  printTable({ columns: PLAN_COLUMNS, rows }, ctx.io.theme, process.stderr);
   if (
     ctx.io.interactive &&
     !ctx.flags.yes &&
@@ -433,7 +424,12 @@ export async function runStack(
     },
     render: () => ({
       table: {
-        columns: ['service', 'kind', 'name', 'hostname'],
+        columns: [
+          { title: 'Service', truncate: true },
+          { title: 'Kind', priority: 2 },
+          { title: 'Name', priority: 4, truncate: true },
+          { title: 'Hostname', priority: 6 },
+        ],
         rows: results.map((r) => [
           r.service,
           r.kind,

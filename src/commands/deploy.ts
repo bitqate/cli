@@ -183,7 +183,8 @@ register({
     },
     'no-platform-config': {
       type: 'boolean',
-      description: 'Ignore fly.toml/render.yaml/railway.json/Procfile settings',
+      description:
+        'Ignore fly.toml, render.yaml, railway.json, Procfile settings',
     },
     compose: {
       type: 'boolean',

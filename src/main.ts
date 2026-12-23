@@ -34,6 +34,7 @@ import {
 import { commandHelp, groupHelp, rootHelp, rootOverview } from './ui/help';
 import { isInteractive } from './ui/spinner';
 import { money } from './ui/format';
+import { terminalWidth, truncate } from './ui/layout';
 import { detectLevel, makeTheme, useUnicode } from './ui/theme';
 import pkg from '../package.json';
 import { engageInputGuard, releaseInputGuard } from './ui/input-guard';
@@ -87,7 +88,7 @@ async function rootScreen(io: {
   help: boolean;
 }): Promise<number> {
   const theme = makeTheme(detectLevel(process.stdout), useUnicode());
-  const width = process.stdout.columns ?? 80;
+  const width = terminalWidth();
   const tagline = 'Deployments you can trust.';
   const version = `v${pkg.version}`;
   const tty = !!process.stdout.isTTY;
@@ -167,9 +168,11 @@ async function rootScreen(io: {
       theme.paint('muted', tagline),
     ];
     const body = info.length ? [...head, '', ...info] : head;
-    process.stdout.write(`\n${besideMark(theme, body)}\n\n`);
+    process.stdout.write(`\n${besideMark(theme, body, width)}\n\n`);
   } else if (info.length) {
-    process.stdout.write(`${info.map((l) => `  ${l}`).join('\n')}\n\n`);
+    process.stdout.write(
+      `${info.map((l) => truncate(`  ${l}`, width)).join('\n')}\n\n`,
+    );
   }
   process.stdout.write(`${rootOverview(theme, !!apiToken)}\n`);
   return 0;
@@ -393,6 +396,7 @@ export async function run(argv: string[]): Promise<number> {
     commandPath: argv.filter((a) => !a.startsWith('-')),
   });
   const pending = skipCheck ? null : startUpdateCheck();
+  const always = argv.every((a) => a.startsWith('-'));
   try {
     const code = await main(argv);
     return code;
@@ -418,6 +422,7 @@ export async function run(argv: string[]): Promise<number> {
       await finishUpdateCheck({
         pending,
         current: pkg.version,
+        always,
         theme: makeTheme(
           argv.includes('--no-color') ? 0 : detectLevel(process.stderr),
           useUnicode(),

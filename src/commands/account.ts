@@ -52,7 +52,7 @@ register({
         return {
           table: {
             columns: [
-              { title: 'Name' },
+              { title: 'Name', priority: 7, truncate: true },
               { title: 'ID', priority: 2 },
               { title: 'Role', priority: 4 },
               { title: 'Balance', priority: 6 },

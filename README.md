@@ -365,4 +365,4 @@ the BitQate name or logo.
 
 ## Update checks
 
-Once a day the CLI checks whether a newer release exists. The check goes through `https://api.bitqate.com/public/cli/version` — an anonymous endpoint, no token and nothing else is sent. It's skipped in CI, in `--json`/`--quiet` output, and when stderr isn't a terminal. Set `BITQATE_NO_UPDATE_CHECK=1` to disable it entirely.
+The CLI checks for a newer release at most once an hour and prints how to update. You see the notice once a day for each release, and every time you run `bitqate` on its own or `bitqate version`. The check goes through `https://api.bitqate.com/public/cli/version`, an anonymous endpoint: no token and nothing else is sent. It's skipped in CI, in `--json`/`--quiet` output, and when stderr isn't a terminal; `bitqate version` always checks, except in CI. Set `BITQATE_NO_UPDATE_CHECK=1` to disable it entirely.

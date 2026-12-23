@@ -203,7 +203,11 @@ register({
       data,
       render: (rows: any[]) => ({
         table: {
-          columns: [{ title: 'ID' }, { title: 'Name' }, { title: 'Nickname' }],
+          columns: [
+            { title: 'ID' },
+            { title: 'Name', priority: 7, truncate: true },
+            { title: 'Nickname' },
+          ],
           rows: rows.map((n) => [n.id ?? '', n.name ?? '', n.nickname ?? '']),
           footer: rows.length ? undefined : 'No nodes available.',
         },
@@ -234,7 +238,11 @@ register({
       data,
       render: (rows: any[]) => ({
         table: {
-          columns: [{ title: 'ID' }, { title: 'Name' }, { title: 'Nodes' }],
+          columns: [
+            { title: 'ID' },
+            { title: 'Name', priority: 7, truncate: true },
+            { title: 'Nodes' },
+          ],
           rows: rows.map((o) => [
             o.id ?? '',
             o.name ?? '',
@@ -649,7 +657,7 @@ register({
         table: {
           columns: [
             { title: 'Token' },
-            { title: 'Name' },
+            { title: 'Name', priority: 7, truncate: true },
             { title: 'Size', priority: 2 },
             { title: 'Created', priority: 4 },
           ],
@@ -757,7 +765,7 @@ register({
         table: {
           columns: [
             { title: 'ID' },
-            { title: 'Name' },
+            { title: 'Name', priority: 7, truncate: true },
             { title: 'Taken', priority: 2 },
           ],
           rows: rows.map((s) => [

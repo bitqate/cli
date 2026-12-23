@@ -6,6 +6,8 @@ import { resolveResource } from '../core/resolve';
 import { register, type RunContext } from '../registry';
 import { confirm, select, text } from '../ui/prompts';
 import { task } from '../ui/spinner';
+import { terminalWidth } from '../ui/layout';
+import { renderTable } from '../ui/table';
 import type { Theme } from '../ui/theme';
 
 const HOSTNAME_RE =
@@ -80,22 +82,22 @@ function ipTable(theme: Theme, ips: IpRow[]): string[] {
       ip.version === 6 ? '' : (ip.nameservers ?? ''),
     ];
   });
-  const head = ['Address', 'Type', 'rDNS', 'DNS resolvers'];
-  const w = head.map((h, i) =>
-    Math.max(h.length, ...rows.map((r) => r[i].length)),
-  );
-  const fmt = (r: string[]) =>
-    `  ${r.map((c, i) => (i === r.length - 1 ? c : c.padEnd(w[i]))).join('  ')}`.trimEnd();
-  return [
-    theme.paint('muted', fmt(head)),
-    ...rows.map((r) =>
-      fmt(
-        r.map((c, i) =>
-          c ? sanitize(c) : i >= 2 ? theme.paint('muted', '-') : c,
-        ),
+  const out = renderTable(
+    {
+      columns: [
+        { title: 'Address' },
+        { title: 'Type', priority: 2 },
+        { title: 'rDNS', priority: 3, truncate: true },
+        { title: 'DNS resolvers', priority: 1 },
+      ],
+      rows: rows.map((r) =>
+        r.map((c, i) => c || (i >= 2 ? theme.paint('muted', '-') : '')),
       ),
-    ),
-  ];
+    },
+    theme,
+    { tty: true, width: terminalWidth(process.stderr) - 2 },
+  );
+  return out.split('\n').map((l) => `  ${l}`);
 }
 
 async function pickIpv4(

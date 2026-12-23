@@ -1,5 +1,12 @@
-import { sanitize } from '../core/output';
-import { truncate } from './format';
+import { sanitize, sanitizeStyled } from '../core/output';
+import {
+  displayWidth,
+  layoutWidth,
+  padTo,
+  terminalWidth,
+  truncate,
+  wrapText,
+} from './layout';
 import type { Theme } from './theme';
 
 export interface TableColumn {
@@ -15,12 +22,20 @@ export interface Table {
   footer?: string;
 }
 
-const GAP = 2;
-const ANSI_RE = new RegExp('\\x1b\\[[0-9;]*m', 'g');
+export const PLAN_COLUMNS: TableColumn[] = [
+  { title: 'Service', truncate: true },
+  { title: 'Kind', priority: 3 },
+  { title: 'Source', priority: 4, truncate: true },
+  { title: 'RAM', priority: 6 },
+  { title: 'CPU', priority: 5 },
+  { title: 'Disk', priority: 2 },
+  { title: 'Monthly', priority: 8 },
+];
 
-function visible(s: string): number {
-  return s.replace(ANSI_RE, '').length;
-}
+const GAP = 2;
+const ROOMY = 20;
+const TIGHT = 4;
+const ANSI_RE = new RegExp('\\x1b\\[[0-9;]*m', 'g');
 
 function plain(s: string): string {
   return s.replace(ANSI_RE, '');
@@ -32,7 +47,7 @@ export function renderTable(
   opts: { tty: boolean; width?: number },
 ): string {
   const { columns, rows } = table;
-  let keep = columns.map((_, i) => i);
+  const all = columns.map((_, i) => i);
 
   const raw = (r: string[], i: number) => sanitize(plain(r[i] ?? ''));
 
@@ -43,7 +58,7 @@ export function renderTable(
         .join(' '.repeat(GAP))
         .trimEnd(),
       ...rows.map((r) =>
-        keep
+        all
           .map((i) => raw(r, i))
           .join(' '.repeat(GAP))
           .trimEnd(),
@@ -53,22 +68,29 @@ export function renderTable(
     return lines.join('\n');
   }
 
-  const width = opts.width ?? process.stdout.columns ?? 80;
+  const width = opts.width ?? terminalWidth();
+  const cells = rows.map((r) => all.map((i) => sanitizeStyled(r[i] ?? '')));
+  const natural = columns.map((c, i) =>
+    Math.max(
+      displayWidth(c.title),
+      c.minWidth ?? 0,
+      ...cells.map((r) => displayWidth(r[i])),
+    ),
+  );
+  const floor = (i: number, least: number) =>
+    Math.min(natural[i], Math.max(least, columns[i].minWidth ?? 0));
+  const gaps = (cols: number[]) => GAP * (cols.length - 1);
+  const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
+  const fits = (cols: number[]) =>
+    sum(cols.map((i) => natural[i])) + gaps(cols) <= width;
+  const fitsTruncated = (cols: number[]) =>
+    !cols.slice(1).some((i) => columns[i].title === 'ID') &&
+    sum(cols.map((i) => (columns[i].truncate ? floor(i, ROOMY) : natural[i]))) +
+      gaps(cols) <=
+      width;
 
-  const naturalWidths = (cols: number[]) =>
-    cols.map((i) =>
-      Math.max(
-        columns[i].title.length,
-        columns[i].minWidth ?? 0,
-        ...rows.map((r) => visible(r[i] ?? '')),
-      ),
-    );
-
-  let widths = naturalWidths(keep);
-  const total = () =>
-    widths.reduce((a, b) => a + b, 0) + GAP * (keep.length - 1);
-
-  while (keep.length > 2 && total() > width) {
+  let keep = all;
+  while (keep.length > 2 && !fits(keep) && !fitsTruncated(keep)) {
     const drop = keep
       .slice(1)
       .reduce((worst, i) =>
@@ -77,23 +99,33 @@ export function renderTable(
           : worst,
       );
     keep = keep.filter((i) => i !== drop);
-    widths = naturalWidths(keep);
   }
 
-  while (total() > width) {
-    const truncIdx = keep.findIndex((i) => columns[i].truncate);
-    const idx = truncIdx >= 0 ? truncIdx : 0;
-    if (widths[idx] <= (columns[keep[idx]].minWidth ?? 4)) break;
-    widths[idx]--;
-  }
+  const widths = keep.map((i) => natural[i]);
+  const shrink = (can: (j: number) => boolean, least: number) => {
+    while (sum(widths) + gaps(keep) > width) {
+      let widest = -1;
+      for (let j = 0; j < keep.length; j++)
+        if (
+          can(j) &&
+          widths[j] > floor(keep[j], least) &&
+          (widest < 0 || widths[j] > widths[widest])
+        )
+          widest = j;
+      if (widest < 0) return;
+      widths[widest]--;
+    }
+  };
+  shrink((j) => !!columns[keep[j]].truncate, ROOMY);
+  shrink((j) => columns[keep[j]].title === 'ID', TIGHT);
+  shrink((j) => !!columns[keep[j]].truncate, TIGHT);
+  shrink(() => true, TIGHT);
 
-  const line = (cells: string[], isHeader: boolean) =>
+  const line = (row: string[], style: (s: string) => string = (s) => s) =>
     keep
       .map((i, j) => {
-        const w = widths[j];
-        const cell = isHeader ? theme.paint('muted', cells[i]) : cells[i];
-        const pad = w - visible(cells[i]);
-        return pad > 0 ? cell + ' '.repeat(pad) : cell;
+        const cell = truncate(row[i], widths[j]);
+        return padTo(style(cell), widths[j]);
       })
       .join(' '.repeat(GAP))
       .trimEnd();
@@ -101,20 +133,27 @@ export function renderTable(
   const lines = [
     line(
       columns.map((c) => c.title.toUpperCase()),
-      true,
+      (s) => theme.paint('muted', s),
     ),
-    ...rows.map((r) => {
-      const cells = keep.map((i, j) => {
-        const cell = r[i] ?? '';
-        return columns[i].truncate || j === 0
-          ? truncate(cell, widths[j])
-          : cell;
-      });
-      const padded: string[] = [];
-      for (const i of keep) padded[i] = cells[keep.indexOf(i)];
-      return line(padded, false);
-    }),
+    ...cells.map((r) => line(r)),
   ];
-  if (table.footer) lines.push(theme.paint('muted', table.footer));
+  if (table.footer)
+    lines.push(
+      ...wrapText(table.footer, width).map((l) => theme.paint('muted', l)),
+    );
   return lines.join('\n');
+}
+
+export function printTable(
+  table: Table,
+  theme: Theme,
+  stream: NodeJS.WriteStream,
+  indent = 0,
+): void {
+  const out = renderTable(table, theme, {
+    tty: !!stream.isTTY,
+    width: layoutWidth(stream) - indent,
+  });
+  const lead = ' '.repeat(indent);
+  stream.write(`${out.replace(/^/gm, lead)}\n`);
 }

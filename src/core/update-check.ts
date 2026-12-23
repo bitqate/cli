@@ -2,15 +2,20 @@ import fs from 'fs';
 import path from 'path';
 import { configDir } from './config';
 import { API_URL } from './client';
+import { displayWidth, layoutWidth, wrapText } from '../ui/layout';
 import type { Theme } from '../ui/theme';
 
 export interface UpdateCheckCache {
   checkedAt: number;
   latest: string | null;
   warnedAt: number;
+  warnedFor?: string;
+  triedAt?: number;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const CHECK_EVERY_MS = 60 * 60 * 1000;
+const RETRY_AFTER_MS = 5 * 60 * 1000;
 const SEMVER = /^\d+\.\d+\.\d+$/;
 
 export function isNewer(latest: string, current: string): boolean {
@@ -63,7 +68,8 @@ export function updateCheckDisabled(opts: {
     !opts.stderrTty ||
     opts.json ||
     opts.quiet ||
-    opts.commandPath[0] === 'completion'
+    opts.commandPath[0] === 'completion' ||
+    opts.commandPath[0] === 'version'
   );
 }
 
@@ -84,72 +90,84 @@ function writeCache(c: UpdateCheckCache) {
   } catch {}
 }
 
+const within = (at: number | undefined, span: number, now: number) =>
+  at !== undefined && now >= at && now - at < span;
+
 export function startUpdateCheck(
   fetchImpl: typeof fetch = fetch,
   now: number = Date.now(),
+  force = false,
 ): Promise<string | null> | null {
   const cached = readUpdateCheckCache();
-  if (cached && now - cached.checkedAt < DAY_MS) return null;
-  writeCache({
-    checkedAt: now,
-    latest: cached?.latest ?? null,
-    warnedAt: cached?.warnedAt ?? 0,
-  });
+  if (
+    !force &&
+    (within(cached?.checkedAt, CHECK_EVERY_MS, now) ||
+      within(cached?.triedAt, RETRY_AFTER_MS, now))
+  )
+    return null;
+  const base = cached ?? { checkedAt: 0, latest: null, warnedAt: 0 };
+  writeCache({ ...base, triedAt: now });
   return (async () => {
     try {
       const resp = await fetchImpl(`${API_URL}/public/cli/version`, {
         signal: AbortSignal.timeout(1500),
       });
       const data = (await resp.json()) as { latest?: unknown };
-      const latest =
-        typeof data?.latest === 'string' && SEMVER.test(data.latest)
-          ? data.latest
-          : null;
-      if (latest) {
-        const fresh = readUpdateCheckCache();
-        writeCache({
-          checkedAt: fresh?.checkedAt ?? now,
-          latest,
-          warnedAt: fresh?.warnedAt ?? 0,
-        });
-      }
-      return latest;
+      if (typeof data?.latest !== 'string' || !SEMVER.test(data.latest))
+        return null;
+      const { triedAt: _, ...fresh } = readUpdateCheckCache() ?? base;
+      writeCache({ ...fresh, checkedAt: now, latest: data.latest });
+      return data.latest;
     } catch {
       return null;
     }
   })();
 }
 
+export async function latestVersion(): Promise<string | null> {
+  const { BITQATE_NO_UPDATE_CHECK, CI } = process.env;
+  const got =
+    BITQATE_NO_UPDATE_CHECK || CI
+      ? null
+      : await startUpdateCheck(fetch, Date.now(), true);
+  return got ?? readUpdateCheckCache()?.latest ?? null;
+}
+
 export async function finishUpdateCheck(opts: {
   pending: Promise<string | null> | null;
   current: string;
   theme: Theme;
-  waitMs?: number;
+  always?: boolean;
+  width?: number;
   now?: number;
   write?: (s: string) => void;
 }): Promise<void> {
-  const { pending, current, theme } = opts;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const got = pending
-    ? await Promise.race([
-        pending,
-        new Promise<null>((r) => {
-          timer = setTimeout(() => r(null), opts.waitMs ?? 300);
-        }),
-      ])
-    : null;
-  if (timer) clearTimeout(timer);
+  const { current, theme } = opts;
+  const got = await opts.pending;
   const cached = readUpdateCheckCache();
   const latest = got ?? cached?.latest ?? null;
   if (!latest || !isNewer(latest, current)) return;
   const now = opts.now ?? Date.now();
-  if (cached?.warnedAt && now - cached.warnedAt < DAY_MS) return;
+  if (
+    !opts.always &&
+    cached?.warnedFor === latest &&
+    within(cached.warnedAt, DAY_MS, now)
+  )
+    return;
+  const news = `bitqate ${latest} is available (you have ${current}).`;
+  const update = `Update: ${currentUpdateCommand()}`;
+  const room = (opts.width ?? layoutWidth(process.stderr)) - 2;
+  const lines =
+    displayWidth(`${news} ${update}`) <= room
+      ? [`${news} ${update}`]
+      : [...wrapText(news, room), update];
   (opts.write ?? ((s: string) => process.stderr.write(s)))(
-    `${theme.paint('warning', theme.glyph('bang'))} bitqate ${latest} is available (you have ${current}). Update: ${currentUpdateCommand()}\n`,
+    `${theme.paint('warning', theme.glyph('bang'))} ${lines.join('\n  ')}\n`,
   );
   writeCache({
-    checkedAt: cached?.checkedAt ?? now,
+    ...(cached ?? { checkedAt: 0 }),
     latest,
     warnedAt: now,
+    warnedFor: latest,
   });
 }

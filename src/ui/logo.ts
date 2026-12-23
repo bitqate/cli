@@ -1,3 +1,4 @@
+import { truncate } from './layout';
 import type { Theme } from './theme';
 
 type Rgb = [number, number, number];
@@ -78,7 +79,12 @@ export function markFits(width: number): boolean {
   return width >= INDENT.length + MARK_WIDTH + GAP + 40;
 }
 
-export function besideMark(theme: Theme, info: string[]): string {
+export function besideMark(
+  theme: Theme,
+  info: string[],
+  width: number,
+): string {
+  const room = width - INDENT.length - MARK_WIDTH - GAP;
   const top = Math.max(0, Math.floor((MARK.length - info.length) / 2));
   const total = Math.max(MARK.length, top + info.length);
   const out: string[] = [];
@@ -86,7 +92,7 @@ export function besideMark(theme: Theme, info: string[]): string {
     const art = MARK[i] ?? '';
     const painted = art ? shade(theme, art, i / (MARK.length - 1)) : '';
     const pad = ' '.repeat(MARK_WIDTH - [...art].length + GAP);
-    const text = info[i - top] ?? '';
+    const text = truncate(info[i - top] ?? '', room);
     out.push(`${INDENT}${painted}${text ? pad + text : ''}`);
   }
   return out.join('\n');

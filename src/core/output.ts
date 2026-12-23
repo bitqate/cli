@@ -1,4 +1,5 @@
 import type { CliError } from './errors';
+import { definitions, layoutWidth, wrapText } from '../ui/layout';
 import type { Table } from '../ui/table';
 import { renderTable } from '../ui/table';
 import type { Theme } from '../ui/theme';
@@ -67,27 +68,34 @@ export function detailToLines(
   detail: Detail,
   theme: Theme,
   tty: boolean,
+  width: number = tty ? layoutWidth() : Number.POSITIVE_INFINITY,
 ): string[] {
   const lines: string[] = [];
   if (detail.title) lines.push(detail.title);
   if (detail.id) lines.push(theme.paint('muted', detail.id));
   if (detail.title || detail.id) lines.push('');
   const w = Math.max(...detail.fields.map(([l]) => l.length), 1);
-  for (const [label, value] of detail.fields) {
-    if (value === undefined || value === null || value === '') continue;
-    const text =
-      typeof value === 'object'
-        ? JSON.stringify(sanitizeDeep(value))
-        : sanitize(String(value));
-    lines.push(`  ${theme.paint('muted', label.padEnd(w))}  ${text}`);
-  }
+  const fields = detail.fields
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([label, value]) => ({
+      term: theme.paint('muted', label.padEnd(w)),
+      text:
+        typeof value === 'object'
+          ? JSON.stringify(sanitizeDeep(value))
+          : sanitize(String(value)),
+    }));
+  lines.push(...definitions(fields, { width }));
   if (tty && detail.hints?.length) {
     lines.push('');
-    const hw = Math.max(...detail.hints.map(([c]) => c.length));
-    for (const [cmd, desc] of detail.hints)
-      lines.push(
-        `  ${theme.paint('strong', cmd.padEnd(hw))}  ${theme.paint('muted', desc)}`,
-      );
+    lines.push(
+      ...definitions(
+        detail.hints.map(([cmd, desc]) => ({
+          term: theme.paint('strong', cmd),
+          text: desc,
+        })),
+        { width, paint: (s) => theme.paint('muted', s) },
+      ),
+    );
   }
   return lines;
 }
@@ -154,7 +162,16 @@ export function printError(err: CliError, json: boolean, theme?: Theme): void {
   }
   const t = theme ?? makeTheme(0, true);
   const glyph = t.paint('danger', t.glyph('cross'));
-  process.stderr.write(`${glyph} ${sanitize(err.message)}\n`);
+  const room = Math.max(8, layoutWidth(process.stderr) - 2);
+  const [first, ...more] = wrapText(sanitize(err.message), room);
+  process.stderr.write(
+    `${[`${glyph} ${first}`, ...more.map((l) => `  ${l}`)].join('\n')}\n`,
+  );
   const hint = errorHint(err);
-  if (hint) process.stderr.write(`  ${t.paint('muted', hint)}\n`);
+  if (hint)
+    process.stderr.write(
+      `${wrapText(hint, room)
+        .map((l) => `  ${t.paint('muted', l)}`)
+        .join('\n')}\n`,
+    );
 }

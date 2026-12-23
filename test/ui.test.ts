@@ -17,8 +17,8 @@ import {
   relTime,
   shortId,
   sizeLine,
-  truncate,
 } from '../src/ui/format';
+import { truncate } from '../src/ui/layout';
 import { renderTable } from '../src/ui/table';
 import { priceMap, serverMonthly, vmMonthly } from '../src/core/pricing';
 import {

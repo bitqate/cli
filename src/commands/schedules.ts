@@ -60,7 +60,7 @@ register({
         table: {
           columns: [
             { title: 'ID' },
-            { title: 'Name', priority: 6 },
+            { title: 'Name', priority: 6, truncate: true },
             { title: 'When', priority: 4 },
             { title: 'Steps', priority: 2 },
             { title: 'Next run', priority: 5 },

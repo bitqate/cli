@@ -87,6 +87,9 @@ describe('updateCheckDisabled', () => {
     expect(updateCheckDisabled({ ...base, commandPath: ['completion'] })).toBe(
       true,
     );
+    expect(updateCheckDisabled({ ...base, commandPath: ['version'] })).toBe(
+      true,
+    );
     expect(updateCheckDisabled(base)).toBe(false);
   });
 });
@@ -195,7 +198,7 @@ describe('update check cache', () => {
     expect(out).toHaveLength(0);
   });
 
-  test('a failing or slow request stays silent and is not retried for a day', async () => {
+  test('a failed request stays silent and is tried again soon', async () => {
     const failing = (async () => {
       throw new Error('offline');
     }) as unknown as typeof fetch;
@@ -208,19 +211,55 @@ describe('update check cache', () => {
       write: (s) => out.push(s),
     });
     expect(out).toHaveLength(0);
-    expect(readUpdateCheckCache()?.checkedAt).toBe(now);
     expect(startUpdateCheck(failing, now + 1000)).toBeNull();
+    const f = fakeFetch({ success: true, latest: '9.0.0' });
+    expect(await startUpdateCheck(f.impl, now + 6 * 60_000)).toBe('9.0.0');
+  });
 
-    const slow = (() => new Promise(() => {})) as unknown as typeof fetch;
-    const started = Date.now();
+  test('checks again after an hour', async () => {
+    const f = fakeFetch({ success: true, latest: '9.0.0' });
+    const now = Date.now();
+    await startUpdateCheck(f.impl, now);
+    await startUpdateCheck(f.impl, now + 61 * 60_000);
+    expect(f.calls).toHaveLength(2);
+  });
+
+  test('a newer release and the home screen are not held back', async () => {
+    const now = Date.now();
+    const out: string[] = [];
+    const finish = (at: number, always = false) =>
+      finishUpdateCheck({
+        pending: null,
+        current: '0.5.0',
+        theme,
+        always,
+        now: at,
+        write: (s) => out.push(s),
+      });
+    await startUpdateCheck(fakeFetch({ latest: '9.0.0' }).impl, now);
+    await finish(now);
+    await finish(now + 1);
+    expect(out).toHaveLength(1);
+    await finish(now + 2, true);
+    expect(out).toHaveLength(2);
+    await startUpdateCheck(
+      fakeFetch({ latest: '9.1.0' }).impl,
+      now + 2 * 60 * 60_000,
+    );
+    await finish(now + 2 * 60 * 60_000);
+    expect(out[2]).toContain('9.1.0');
+  });
+
+  test('the notice breaks onto a second line when narrow', async () => {
+    await startUpdateCheck(fakeFetch({ latest: '9.0.0' }).impl);
+    const out: string[] = [];
     await finishUpdateCheck({
-      pending: startUpdateCheck(slow, now + DAY + 1),
+      pending: null,
       current: '0.5.0',
       theme,
-      waitMs: 50,
+      width: 60,
       write: (s) => out.push(s),
     });
-    expect(Date.now() - started).toBeLessThan(1000);
-    expect(out).toHaveLength(0);
+    expect(out[0].split('\n')[1]).toStartWith('  Update: ');
   });
 });
