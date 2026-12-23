@@ -169,6 +169,7 @@ const GROUP_SECTIONS: Record<string, [string, string[]][]> = {
         'resize',
         'renew',
         'auto-renew',
+        'clone',
         'reinstall',
         'delete',
       ],
@@ -178,6 +179,15 @@ const GROUP_SECTIONS: Record<string, [string, string[]][]> = {
     [
       'Backups',
       ['backups list', 'backups create', 'backups restore', 'backups delete'],
+    ],
+    [
+      'Snapshots',
+      [
+        'snapshots list',
+        'snapshots create',
+        'snapshots rollback',
+        'snapshots delete',
+      ],
     ],
     [
       'Network',
@@ -195,6 +205,7 @@ const GROUP_SECTIONS: Record<string, [string, string[]][]> = {
     ['Info', ['nodes', 'os', 'stats', 'wait']],
   ],
   'vms backups': [['Backups', ['list', 'create', 'restore', 'delete']]],
+  'vms snapshots': [['Snapshots', ['list', 'create', 'rollback', 'delete']]],
   'vms ipv6': [['IPv6', ['list', 'add', 'rdns', 'remove']]],
   servers: [
     [

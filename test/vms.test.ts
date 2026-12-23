@@ -192,3 +192,72 @@ describe('vms get', () => {
     expect(hints.some(([cmd]) => cmd.includes('vms ssh'))).toBe(true);
   });
 });
+
+describe('vms snapshots and clone', () => {
+  const cmd = (path: string) =>
+    commands.find((c) => c.path.join(' ') === path)!;
+  function ctxFor(args: string[], flags: Record<string, any>, yes = true) {
+    const calls: Array<[string, string, any]> = [];
+    const { ctx } = createCtx(() => ({ id: VM_ID, name: 'web' }));
+    ctx.args = args;
+    ctx.flags = flags;
+    ctx.io.yes = yes;
+    ctx.api = () => ({
+      get: async (segs: string[]) => {
+        calls.push(['GET', segs.join('/'), undefined]);
+        if (segs.length === 1) return { vms: [{ id: VM_ID, name: 'web' }] };
+        if (segs[2] === 'snapshots')
+          return { snapshots: [{ id: 'bq1', name: 'a', created_at: 1 }] };
+        return { vm: { id: VM_ID, name: 'web' } };
+      },
+      post: async (segs: string[], body: any) => {
+        calls.push(['POST', segs.join('/'), body]);
+        return segs[2] === 'clone'
+          ? { vm: { id: 'new', name: body.name, ip_address: '203.0.113.9' } }
+          : { snapshot: { id: 'bq1', name: body?.name } };
+      },
+      delete: async (segs: string[]) => {
+        calls.push(['DELETE', segs.join('/'), undefined]);
+        return {};
+      },
+    });
+    return { ctx, calls };
+  }
+
+  test('takes and rolls back a snapshot', async () => {
+    const taken = ctxFor([VM_ID], { name: 'before' });
+    await cmd('vms snapshots create').run(taken.ctx);
+    expect(taken.calls.at(-1)).toEqual([
+      'POST',
+      `vms/${VM_ID}/snapshots`,
+      { name: 'before' },
+    ]);
+    const back = ctxFor([VM_ID, 'bq1'], {});
+    await cmd('vms snapshots rollback').run(back.ctx);
+    expect(back.calls.at(-1)?.[1]).toBe(`vms/${VM_ID}/snapshots/bq1/rollback`);
+  });
+
+  test('rolling back and deleting need --yes in scripts', async () => {
+    for (const path of ['vms snapshots rollback', 'vms snapshots delete']) {
+      const { ctx, calls } = ctxFor([VM_ID, 'bq1'], {}, false);
+      await expect(cmd(path).run(ctx)).rejects.toThrow('destructive');
+      expect(calls.filter(([method]) => method !== 'GET')).toEqual([]);
+    }
+  });
+
+  test('clones with a valid name only', async () => {
+    const { ctx, calls } = ctxFor([VM_ID], {
+      name: 'web-2',
+      'ipv6-only': true,
+    });
+    const result = await cmd('vms clone').run(ctx);
+    expect(calls.at(-1)).toEqual([
+      'POST',
+      `vms/${VM_ID}/clone`,
+      { name: 'web-2', ipv4: false },
+    ]);
+    expect(lines(result, ctx.io)).toContain('203.0.113.9');
+    const bad = ctxFor([VM_ID], { name: 'web 2' });
+    await expect(cmd('vms clone').run(bad.ctx)).rejects.toThrow('hyphens');
+  });
+});

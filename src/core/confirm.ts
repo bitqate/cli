@@ -8,15 +8,14 @@ import type { RunContext } from '../registry';
 export async function confirmDestroy(
   ctx: RunContext,
   name: string,
+  loses = `${name} and its data`,
 ): Promise<void> {
   if (ctx.io.yes || ctx.flags['dry-run']) return;
   if (ctx.io.json || !ctx.io.interactive)
     throw new CliError('usage', 'This action is destructive.', {
       hint: 'pass --yes to confirm',
     });
-  process.stderr.write(
-    `This will permanently destroy ${sanitize(name)} and its data.\n`,
-  );
+  process.stderr.write(`This will permanently destroy ${sanitize(loses)}.\n`);
   const typed = await text(
     { message: `Type '${name}' to confirm` },
     ctx.io.theme,

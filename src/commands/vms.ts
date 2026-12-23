@@ -19,6 +19,7 @@ import { register, type CommandResult, type RunContext } from '../registry';
 import { vmWizard } from '../wizards/vm';
 import { sshInto, vmBusy } from './tools';
 
+const SNAPSHOT_TIMEOUT_MS = 600_000;
 const NAME_RE = /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
 
 const VM_OK = new Set(['active', 'running']);
@@ -734,6 +735,209 @@ register({
       data: { id, message: resp?.message ?? '' },
       render: (v, ui) => ({
         lines: [checkmark(ui, `Deleted backup of ${name}`)],
+      }),
+    };
+  },
+});
+
+register({
+  path: ['vms', 'snapshots', 'list'],
+  summary: 'List snapshots',
+  args: [{ name: 'id', required: false, description: 'VM name or ID' }],
+  flags: {},
+  scope: 'vms:read',
+  aliases: ['ls'],
+  examples: ['bitqate vms snapshots list dizzy-puma'],
+  async run(ctx) {
+    const { id } = await resolveVm(ctx);
+    const resp = await ctx.api().get(['vms', id, 'snapshots']);
+    return {
+      data: resp?.snapshots ?? [],
+      render: (rows: any[]) => ({
+        table: {
+          columns: [
+            { title: 'ID' },
+            { title: 'Name' },
+            { title: 'Taken', priority: 2 },
+          ],
+          rows: rows.map((s) => [
+            s.id ?? '',
+            s.name ?? '',
+            relTime(s.created_at),
+          ]),
+          footer: rows.length
+            ? undefined
+            : 'No snapshots yet. Take one with `bitqate vms snapshots create`.',
+        },
+      }),
+    };
+  },
+});
+
+register({
+  path: ['vms', 'snapshots', 'create'],
+  summary: 'Take a snapshot',
+  args: [{ name: 'id', required: false, description: 'VM name or ID' }],
+  flags: {
+    name: {
+      type: 'string',
+      placeholder: 'name',
+      required: true,
+      description: 'Snapshot name',
+    },
+  },
+  scope: 'vms:write',
+  aliases: ['new'],
+  examples: ['bitqate vms snapshots create dizzy-puma --name before-upgrade'],
+  async run(ctx) {
+    const { id, name } = await resolveVm(ctx);
+    const resp = await task(`Taking a snapshot of ${name}`, ctx.io.theme, () =>
+      ctx
+        .api()
+        .post(
+          ['vms', id, 'snapshots'],
+          { name: ctx.flags.name },
+          SNAPSHOT_TIMEOUT_MS,
+        ),
+    );
+    const snapshot = resp?.snapshot;
+    return {
+      data: snapshot,
+      render: (v, ui) => ({
+        lines: [
+          checkmark(ui, `Took ${snapshot?.name} of ${name} · ${snapshot?.id}`),
+        ],
+      }),
+    };
+  },
+});
+
+register({
+  path: ['vms', 'snapshots', 'rollback'],
+  summary: 'Go back to a snapshot',
+  args: [
+    { name: 'id', required: false, description: 'VM name or ID' },
+    { name: 'snapshot', required: true, description: 'Snapshot ID' },
+  ],
+  flags: {},
+  scope: 'vms:delete',
+  destructive: true,
+  confirmInside: true,
+  examples: ['bitqate vms snapshots rollback dizzy-puma <snapshot> --yes'],
+  async run(ctx) {
+    const { id, name } = await resolveVm(ctx);
+    await confirmDestroy(ctx, name, 'everything written since the snapshot');
+    const resp = await task(`Rolling back ${name}`, ctx.io.theme, () =>
+      ctx
+        .api()
+        .post(
+          ['vms', id, 'snapshots', ctx.args[1], 'rollback'],
+          undefined,
+          SNAPSHOT_TIMEOUT_MS,
+        ),
+    );
+    return {
+      data: { id, message: resp?.message ?? '' },
+      render: (v, ui) => ({ lines: [checkmark(ui, `Rolled back ${name}`)] }),
+    };
+  },
+});
+
+register({
+  path: ['vms', 'snapshots', 'delete'],
+  summary: 'Delete a snapshot',
+  args: [
+    { name: 'id', required: false, description: 'VM name or ID' },
+    { name: 'snapshot', required: true, description: 'Snapshot ID' },
+  ],
+  flags: {},
+  scope: 'vms:delete',
+  destructive: true,
+  confirmInside: true,
+  aliases: ['rm'],
+  examples: ['bitqate vms snapshots delete dizzy-puma <snapshot> --yes'],
+  async run(ctx) {
+    const { id, name } = await resolveVm(ctx);
+    await confirmDestroy(ctx, ctx.args[1], `this snapshot of ${name}`);
+    const resp = await ctx
+      .api()
+      .delete(['vms', id, 'snapshots', ctx.args[1]], SNAPSHOT_TIMEOUT_MS);
+    return {
+      data: { id, message: resp?.message ?? '' },
+      render: (v, ui) => ({
+        lines: [checkmark(ui, `Deleted a snapshot of ${name}`)],
+      }),
+    };
+  },
+});
+
+register({
+  path: ['vms', 'clone'],
+  summary: 'Copy a VM into a new one',
+  args: [{ name: 'id', required: false, description: 'VM name or ID' }],
+  flags: {
+    name: {
+      type: 'string',
+      placeholder: 'name',
+      required: true,
+      description: 'Name of the new VM',
+    },
+    'no-auto-renew': {
+      type: 'boolean',
+      description: 'Let it expire instead of renewing each month',
+    },
+    'ipv6-only': { type: 'boolean', description: 'No public IPv4 address' },
+    wait: { type: 'boolean', description: 'Wait until it is ready' },
+    'wait-timeout': {
+      type: 'string',
+      placeholder: 'seconds',
+      description: 'Seconds before giving up',
+    },
+  },
+  scope: 'vms:write',
+  charges: true,
+  examples: ['bitqate vms clone dizzy-puma --name dizzy-puma-2 --wait'],
+  async run(ctx) {
+    const { id, name } = await resolveVm(ctx);
+    const copy = String(ctx.flags.name);
+    if (!NAME_RE.test(copy))
+      throw usageError('--name takes letters, numbers and hyphens');
+    const resp = await ctx.api().post(['vms', id, 'clone'], {
+      name: copy,
+      ...(ctx.flags['no-auto-renew'] ? { auto_renew: false } : {}),
+      ...(ctx.flags['ipv6-only'] ? { ipv4: false } : {}),
+    });
+    const vm = resp?.vm;
+    if (!vm?.id) throw new CliError('server', 'Unexpected clone response');
+    if (!ctx.flags.wait)
+      return {
+        data: vm,
+        render: (v, ui) => ({
+          lines: [
+            checkmark(
+              ui,
+              `Cloning ${name} into ${copy}${vm.ip_address ? ` · ${vm.ip_address}` : ''}`,
+            ),
+            `  ${ui.theme.paint('muted', `Check progress with bitqate vms get ${copy}`)}`,
+          ],
+        }),
+      };
+    const ready = await waitForVm(
+      ctx,
+      { id: vm.id, name: copy },
+      VM_OK,
+      VM_FAIL,
+      'Cloning into',
+    );
+    return {
+      data: ready,
+      render: (v, ui) => ({
+        lines: [
+          checkmark(
+            ui,
+            `${copy} is running${ready?.ipv4 ? ` · ${ready.ipv4}` : ''}`,
+          ),
+        ],
       }),
     };
   },

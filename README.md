@@ -113,10 +113,10 @@ and `bitqate schema` lists all of them for agents).
 | Scope | Unlocks | Notes |
 | --- | --- | --- |
 | `account:read` | `account`, `workspaces list`, `transactions list` | read-only |
-| `vms:read` | `vms list/get/os/nodes/network/networking/stats/wait/ssh/open`, `vms backups list`, `vms ipv6 list`, `ssh` | read-only |
+| `vms:read` | `vms list/get/os/nodes/network/networking/stats/wait/ssh/open`, `vms backups list`, `vms snapshots list`, `vms ipv6 list`, `ssh` | read-only |
 | `vms:power` | `vms start/stop/restart` | |
-| `vms:write` | `vms create/resize/rename/auto-renew/renew/rdns/dns`, `vms ipv6 add/rdns/remove`, `vms backups create` | **can charge your balance**; `ipv6 remove` is destructive |
-| `vms:delete` | `vms delete/reinstall`, `vms backups restore/delete` | **destroys data** |
+| `vms:write` | `vms create/clone/resize/rename/auto-renew/renew/rdns/dns`, `vms ipv6 add/rdns/remove`, `vms backups create`, `vms snapshots create` | **can charge your balance**; `ipv6 remove` is destructive |
+| `vms:delete` | `vms delete/reinstall`, `vms backups restore/delete`, `vms snapshots rollback/delete` | **destroys data** |
 | `servers:read` | `servers list/get/install-state/logs/wait/open`, `logs`, `link`, `servers backups list`, `servers schedules list`, `servers deployments list/get/logs`, `servers health get`, `servers app get`, `servers db import-status`, `servers network get`, `servers public-access get` | read-only |
 | `servers:power` | `servers start/stop/restart`, `restart`, `servers command`, `servers schedules run` | |
 | `servers:write` | `deploy`, `env list/set/unset/pull`, `servers create/renew/auto-renew/rename/resize/ports/startup/deploy`, `servers backups create/keep/release`, `servers schedules create/enable/disable/delete` (power and command steps also need `servers:power`), `servers deployments redeploy/rollback`, `servers health set/clear`, `servers app set`, `servers db import` (destructive), `servers network enable/disable`, `servers public-access enable/disable` | **can charge your balance** |
@@ -160,6 +160,9 @@ vms      rename <id> <name> | auto-renew <id> on|off | renew <id>
 vms      reinstall <id> --os <id> | delete <id>        # destructive
 vms      backups list|create <id>
 vms      backups restore|delete <id> <token>          # destructive
+vms      snapshots list <id> | create <id> --name <n>
+vms      snapshots rollback|delete <id> <snapshot>     # destructive
+vms      clone <id> --name <n> [--no-auto-renew] [--ipv6-only] [--wait] [--wait-timeout <s>]
 vms      ssh <id> [--user <name>] [-- <ssh args>]
 vms      network <id> | networking <id>                # interactive on a TTY
 vms      rdns <id> [--address <ip>] [--hostname <name> | --clear]

@@ -78,6 +78,7 @@ export class ApiClient {
     opts: {
       query?: Record<string, string | number | undefined>;
       body?: unknown;
+      timeoutMs?: number;
     } = {},
   ): Promise<any> {
     const path = buildApiPath(...segments);
@@ -108,7 +109,7 @@ export class ApiClient {
         method,
         headers,
         redirect: 'manual',
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: AbortSignal.timeout(opts.timeoutMs ?? this.timeoutMs),
       };
       if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
       const started = Date.now();
@@ -248,8 +249,8 @@ export class ApiClient {
     return this.request('GET', segments, { query });
   }
 
-  post(segments: string[], body?: unknown) {
-    return this.request('POST', segments, { body });
+  post(segments: string[], body?: unknown, timeoutMs?: number) {
+    return this.request('POST', segments, { body, timeoutMs });
   }
 
   put(segments: string[], body?: unknown) {
@@ -260,8 +261,8 @@ export class ApiClient {
     return this.request('PATCH', segments, { body });
   }
 
-  delete(segments: string[]) {
-    return this.request('DELETE', segments);
+  delete(segments: string[], timeoutMs?: number) {
+    return this.request('DELETE', segments, { timeoutMs });
   }
 
   // Long-lived GET for NDJSON streams (server logs). No overall timeout:
