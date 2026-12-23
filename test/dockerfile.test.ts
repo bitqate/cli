@@ -63,6 +63,25 @@ describe('ensureDockerfile', () => {
     fs.rmSync(d, { recursive: true, force: true });
   });
 
+  test('sends only the project files that shape the Dockerfile', async () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bq-df-gen-'));
+    fs.writeFileSync(path.join(d, 'requirements.txt'), 'flask\n');
+    fs.writeFileSync(path.join(d, 'main.py'), 'x'.repeat(200 * 1024));
+    fs.writeFileSync(path.join(d, '.env'), 'SECRET=1');
+    const { ctx } = context('python');
+    let sent: any;
+    const api = ctx.api();
+    ctx.api = () => ({
+      post: async (route: unknown, body: unknown) => {
+        sent = body;
+        return api.post(route, body);
+      },
+    });
+    await ensureDockerfile(ctx, d, 'Dockerfile');
+    expect(sent.manifests).toEqual({ 'requirements.txt': 'flask\n' });
+    fs.rmSync(d, { recursive: true, force: true });
+  });
+
   test('an unrecognized project still needs a Dockerfile', async () => {
     const d = folder();
     const { ctx } = context('generic');

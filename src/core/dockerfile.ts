@@ -11,6 +11,43 @@ export interface DockerfileSuggestion {
   dockerfile: string;
 }
 
+const PROJECT_FILES = [
+  'requirements.txt',
+  'pyproject.toml',
+  'Pipfile',
+  '.python-version',
+  'main.py',
+  'app.py',
+  'server.py',
+  'run.py',
+  'wsgi.py',
+  'bot.py',
+  'streamlit_app.py',
+  'index.py',
+  'composer.json',
+  'Gemfile',
+  '.ruby-version',
+  'pom.xml',
+  'build.gradle',
+  'build.gradle.kts',
+];
+const MAX_PROJECT_FILE_BYTES = 128 * 1024;
+
+function readProjectFiles(
+  dir: string,
+  files: string[],
+): Record<string, string> {
+  const found: Record<string, string> = {};
+  for (const name of PROJECT_FILES) {
+    if (!files.includes(name)) continue;
+    try {
+      const content = readFileSync(path.join(dir, name), 'utf8');
+      if (content.length <= MAX_PROJECT_FILE_BYTES) found[name] = content;
+    } catch {}
+  }
+  return found;
+}
+
 export function rootFiles(dir: string): string[] {
   try {
     return readdirSync(dir, { withFileTypes: true })
@@ -39,6 +76,9 @@ export async function suggestDockerfile(
     const resp = await ctx.api().post(['dockerfile'], {
       files,
       package_json: packageJson,
+      ...(packageJson === undefined
+        ? { manifests: readProjectFiles(dir, files) }
+        : {}),
       ...(startCommand ? { start_command: startCommand } : {}),
     });
     if (typeof resp?.dockerfile !== 'string') return null;
