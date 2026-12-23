@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/bitqate/cli/compare/v0.13.0...v0.14.0) (2026-12-23)
+
+
+### Features
+
+* **vms:** add snapshots and clone commands ([4360e56](https://github.com/bitqate/cli/commit/4360e56beefd19d8d5f3d3079d2aae884f155050))
+
 ## [0.13.0](https://github.com/bitqate/cli/compare/v0.12.0...v0.13.0) (2026-12-23)
 
 
