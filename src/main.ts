@@ -114,17 +114,16 @@ async function rootScreen(io: {
       );
     } else {
       try {
-        const client = new ApiClient({ token: apiToken });
-        const grab = <T>(p: Promise<T>) =>
-          Promise.race<T | null>([
-            p,
-            new Promise<null>((r) => setTimeout(() => r(null), 3000)),
-          ]).catch(() => null);
-        const [account, vms, servers] = await Promise.all([
-          grab(client.get(['account'])),
-          grab(client.get(['vms'])),
-          grab(client.get(['servers'])),
-        ]);
+        const client = new ApiClient({
+          token: apiToken,
+          timeoutMs: 3000,
+          retry: false,
+        });
+        const [account, vms, servers] = await Promise.all(
+          ['account', 'vms', 'servers'].map((path) =>
+            client.get([path]).catch(() => null),
+          ),
+        );
         const row = (label: string, value: string) =>
           `${theme.paint('muted', label.padEnd(9))}${value}`;
         if (account?.account) {

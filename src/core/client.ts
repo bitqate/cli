@@ -16,6 +16,7 @@ export interface ClientOptions {
   dryRun?: boolean;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  retry?: boolean;
 }
 
 export class DryRunRequest extends Error {
@@ -63,6 +64,7 @@ export class ApiClient {
   private readonly dryRun: boolean;
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
+  private readonly retry: boolean;
 
   constructor(opts: ClientOptions) {
     this.token = opts.token;
@@ -70,6 +72,7 @@ export class ApiClient {
     this.dryRun = !!opts.dryRun;
     this.fetchImpl = opts.fetchImpl ?? fetch;
     this.timeoutMs = opts.timeoutMs ?? REQUEST_TIMEOUT_MS;
+    this.retry = opts.retry ?? true;
   }
 
   async request(
@@ -100,7 +103,7 @@ export class ApiClient {
       'User-Agent': userAgent(),
     };
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-    const idempotent = method === 'GET';
+    const retryable = this.retry && method === 'GET';
     let retries429 = 0;
     let retriesNet = 0;
 
@@ -117,7 +120,7 @@ export class ApiClient {
       try {
         resp = await this.fetchImpl(target, init);
       } catch (err) {
-        if (idempotent && retriesNet < MAX_NETWORK_RETRIES) {
+        if (retryable && retriesNet < MAX_NETWORK_RETRIES) {
           retriesNet++;
           continue;
         }
@@ -140,7 +143,7 @@ export class ApiClient {
         );
       }
 
-      if (resp.status === 429 && idempotent && retries429 < MAX_429_RETRIES) {
+      if (resp.status === 429 && retryable && retries429 < MAX_429_RETRIES) {
         retries429++;
         const retryAfter = Math.min(
           Number(resp.headers.get('Retry-After')) || 1,

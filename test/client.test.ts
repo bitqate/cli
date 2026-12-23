@@ -39,6 +39,28 @@ describe('ApiClient', () => {
     expect(hits[0].auth).toBe(`Bearer ${TOKEN}`);
   });
 
+  test('without retries a rate limit or network error fails at once', async () => {
+    behavior = () =>
+      Response.json(
+        { success: false, message: 'Slow down' },
+        { status: 429, headers: { 'Retry-After': '30' } },
+      );
+    const limited = client({ retry: false });
+    await expect(limited.get(['vms'])).rejects.toMatchObject({
+      code: 'rate_limited',
+    });
+    expect(hits).toHaveLength(1);
+
+    behavior = () => {
+      throw new Error('offline');
+    };
+    const offline = client({ retry: false });
+    await expect(offline.get(['vms'])).rejects.toMatchObject({
+      code: 'network',
+    });
+    expect(hits).toHaveLength(1);
+  });
+
   test('encodes path segments safely', async () => {
     behavior = () => Response.json({ success: true });
     const c = client();
