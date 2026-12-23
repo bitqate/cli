@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0](https://github.com/bitqate/cli/compare/v0.12.0...v0.13.0) (2026-12-23)
+
+
+### Features
+
+* **deploy:** send project files so generated Dockerfiles fit the app ([f5682e6](https://github.com/bitqate/cli/commit/f5682e6c175fbc80ffe2f6b7a753b042115f79be))
+
+
+### Bug Fixes
+
+* **cli:** name the --name value in the schedules help ([f07d81c](https://github.com/bitqate/cli/commit/f07d81cf29c822b21b25f1b94f6ec92b01c54772))
+
 ## [0.12.0](https://github.com/bitqate/cli/compare/v0.11.0...v0.12.0) (2026-12-22)
 
 
