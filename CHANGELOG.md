@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.0.0](https://github.com/bitqate/cli/compare/v0.15.0...v1.0.0) (2026-12-23)
+
+
+### Bug Fixes
+
+* **cli:** return to the prompt as soon as the overview has printed ([155cd4d](https://github.com/bitqate/cli/commit/155cd4da32376cd250edb2380859c988243a72b4))
+
+
+### Performance Improvements
+
+* **cli:** start faster from npm and the standalone binaries ([a796a55](https://github.com/bitqate/cli/commit/a796a5511fcfe07d6771df3a8f237993aecf27df))
+
+
+### Miscellaneous Chores
+
+* release 1.0.0 ([1904bda](https://github.com/bitqate/cli/commit/1904bda2380cd8df6e639e82dba1912be7a61da6))
+
 ## [0.15.0](https://github.com/bitqate/cli/compare/v0.14.0...v0.15.0) (2026-12-23)
 
 
