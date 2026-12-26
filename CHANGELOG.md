@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/bitqate/cli/compare/v1.0.0...v1.1.0) (2026-12-26)
+
+
+### Features
+
+* **vms:** add private network commands ([7534df5](https://github.com/bitqate/cli/commit/7534df584e4293bcda11fb1e8c0e68888b8d8619))
+
 ## [1.0.0](https://github.com/bitqate/cli/compare/v0.15.0...v1.0.0) (2026-12-23)
 
 
