@@ -113,9 +113,9 @@ and `bitqate schema` lists all of them for agents).
 | Scope | Unlocks | Notes |
 | --- | --- | --- |
 | `account:read` | `account`, `workspaces list`, `transactions list` | read-only |
-| `vms:read` | `vms list/get/os/nodes/network/networking/stats/wait/ssh/open`, `vms backups list`, `vms snapshots list`, `vms ipv6 list`, `ssh` | read-only |
+| `vms:read` | `vms list/get/os/nodes/network/networking/stats/wait/ssh/open`, `vms backups list`, `vms snapshots list`, `vms ipv6 list`, `vms private-network get`, `ssh` | read-only |
 | `vms:power` | `vms start/stop/restart` | |
-| `vms:write` | `vms create/clone/resize/rename/auto-renew/renew/rdns/dns`, `vms ipv6 add/rdns/remove`, `vms backups create`, `vms snapshots create` | **can charge your balance**; `ipv6 remove` is destructive |
+| `vms:write` | `vms create/clone/resize/rename/auto-renew/renew/rdns/dns`, `vms ipv6 add/rdns/remove`, `vms private-network enable/disable`, `vms backups create`, `vms snapshots create` | **can charge your balance**; `ipv6 remove` is destructive |
 | `vms:delete` | `vms delete/reinstall`, `vms backups restore/delete`, `vms snapshots rollback/delete` | **destroys data** |
 | `servers:read` | `servers list/get/install-state/logs/wait/open`, `logs`, `link`, `servers backups list`, `servers schedules list`, `servers deployments list/get/logs`, `servers health get`, `servers app get`, `servers db import-status`, `servers network get`, `servers public-access get` | read-only |
 | `servers:power` | `servers start/stop/restart`, `restart`, `servers command`, `servers schedules run` | |

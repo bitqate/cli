@@ -583,14 +583,27 @@ register({
 
 // ---------- private network ----------
 
-function networkRender(d: any, ui: any): Renderable {
+const VPS_STATES: Record<string, string> = {
+  connecting: 'Connecting. Check again in a minute.',
+  stopped: 'Connects when the VPS starts.',
+};
+
+function peerLines(peers: any[]): string[] {
+  return peers.map(
+    (p) =>
+      `  ${p.hostname}${p.ip ? `  ${p.ip}` : ''}  (${sanitize(p.name ?? p.id)}${p.type === 'vps' ? ', VPS' : ''})`,
+  );
+}
+
+function networkRender(d: any, ui: any, resource = 'servers'): Renderable {
+  const command = resource === 'vms' ? 'private-network' : 'network';
   if (!d.enabled) {
     return {
       lines: [
         'Not on the private network.',
         ui.theme.paint(
           'muted',
-          `Join with: bitqate servers network enable <server> --hostname ${d.suggestedHostname ?? 'name'}`,
+          `Join with: bitqate ${resource} ${command} enable <${resource === 'vms' ? 'vm' : 'server'}> --hostname ${d.suggestedHostname ?? 'name'}`,
         ),
       ],
     };
@@ -602,26 +615,27 @@ function networkRender(d: any, ui: any): Renderable {
     lines.push(
       ui.theme.paint('warning', 'Restart the server to join the network.'),
     );
+  if (d.state === 'failed')
+    lines.push(
+      ui.theme.paint('warning', sanitize(d.error ?? 'Not connected.')),
+    );
+  else if (VPS_STATES[d.state])
+    lines.push(ui.theme.paint('muted', VPS_STATES[d.state]));
   if (d.peers?.length) {
-    lines.push('', 'Reachable from here:');
-    for (const p of d.peers)
-      lines.push(
-        `  ${p.hostname}${p.ip ? `  ${p.ip}` : ''}  (${sanitize(p.name ?? p.id)})`,
-      );
-  } else {
+    lines.push('', 'Reachable from here:', ...peerLines(d.peers));
+  } else if (!d.connecting?.length) {
     lines.push(
       '',
-      ui.theme.paint(
-        'muted',
-        'No other servers of this workspace on this node have joined yet.',
-      ),
+      ui.theme.paint('muted', 'Nothing else in this workspace has joined yet.'),
     );
   }
+  if (d.connecting?.length)
+    lines.push('', 'Connecting:', ...peerLines(d.connecting));
   if (d.otherNodes?.length)
     lines.push(
       ui.theme.paint(
         'muted',
-        `On other nodes (not reachable privately): ${d.otherNodes.map((o: any) => sanitize(o.name ?? o.id)).join(', ')}`,
+        `Not reachable from here: ${d.otherNodes.map((o: any) => sanitize(o.name ?? o.id)).join(', ')}`,
       ),
     );
   return { lines };
@@ -638,7 +652,7 @@ register({
   async run(ctx) {
     const { id } = await resolveSrv(ctx);
     const data = await ctx.api().get(['servers', id, 'private-network']);
-    return { data, render: networkRender };
+    return { data, render: (d, ui) => networkRender(d, ui) };
   },
 });
 
@@ -646,8 +660,8 @@ register({
   path: ['servers', 'network', 'enable'],
   summary: 'Join the workspace private network',
   description:
-    'Servers of one workspace on the same node reach each other at ' +
-    '<hostname>.internal without going over the public internet. ' +
+    'Servers and VMs of one workspace reach each other at ' +
+    '<hostname>.internal without being open to the internet. ' +
     'Takes effect on the server’s next restart.',
   args: [{ name: 'id', required: false, description: 'Server name or ID' }],
   flags: {
@@ -668,7 +682,7 @@ register({
       enabled: true,
       ...(ctx.flags.hostname ? { hostname: ctx.flags.hostname } : {}),
     });
-    return { data, render: networkRender };
+    return { data, render: (d, ui) => networkRender(d, ui) };
   },
 });
 
@@ -692,6 +706,72 @@ register({
             'Its address is released after its next restart.',
           ),
         ],
+      }),
+    };
+  },
+});
+
+const resolveVps = (ctx: RunContext) =>
+  resolveResource(ctx, 'vms', ctx.args[0], ctx.io.theme);
+
+const vpsNetworkRender = (d: any, ui: any) => networkRender(d, ui, 'vms');
+
+register({
+  path: ['vms', 'private-network', 'get'],
+  summary: 'Show private network membership and peers',
+  args: [{ name: 'id', required: false, description: 'VM name or ID' }],
+  flags: {},
+  scope: 'vms:read',
+  aliases: ['show', 'info'],
+  examples: ['bitqate vms private-network get dizzy-puma'],
+  async run(ctx) {
+    const { id } = await resolveVps(ctx);
+    const data = await ctx.api().get(['vms', id, 'private-network']);
+    return { data, render: vpsNetworkRender };
+  },
+});
+
+register({
+  path: ['vms', 'private-network', 'enable'],
+  summary: 'Join the workspace private network',
+  description:
+    'Servers and VMs of one workspace reach each other at ' +
+    '<hostname>.internal without being open to the internet. ' +
+    'Installs WireGuard on the VM if it is missing.',
+  args: [{ name: 'id', required: false, description: 'VM name or ID' }],
+  flags: {
+    hostname: {
+      type: 'string',
+      placeholder: 'name',
+      description: 'Name before .internal (default: from the VM name)',
+    },
+  },
+  scope: 'vms:write',
+  examples: ['bitqate vms private-network enable dizzy-puma --hostname worker'],
+  async run(ctx) {
+    const { id } = await resolveVps(ctx);
+    const data = await ctx.api().put(['vms', id, 'private-network'], {
+      enabled: true,
+      ...(ctx.flags.hostname ? { hostname: ctx.flags.hostname } : {}),
+    });
+    return { data, render: vpsNetworkRender };
+  },
+});
+
+register({
+  path: ['vms', 'private-network', 'disable'],
+  summary: 'Leave the private network',
+  args: [{ name: 'id', required: false, description: 'VM name or ID' }],
+  flags: {},
+  scope: 'vms:write',
+  examples: ['bitqate vms private-network disable dizzy-puma'],
+  async run(ctx) {
+    const { id, name } = await resolveVps(ctx);
+    await ctx.api().put(['vms', id, 'private-network'], { enabled: false });
+    return {
+      data: { id, enabled: false },
+      render: (_d, ui) => ({
+        lines: [checkmark(ui, `${name} left the private network`)],
       }),
     };
   },
