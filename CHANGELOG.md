@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.2.0](https://github.com/bitqate/cli/compare/v1.1.0...v1.2.0) (2027-01-01)
+
+
+### Features
+
+* **servers:** show why a dockerfile build failed ([921e02f](https://github.com/bitqate/cli/commit/921e02f8be265c2a3f5540773ea591c6324b3dc0))
+
+
+### Bug Fixes
+
+* **cli:** ask for a missing region or name the choices ([132467e](https://github.com/bitqate/cli/commit/132467e8d47a4263f0756487b41684fc8311ac25))
+* **cli:** word the region and os question alike ([bfd8635](https://github.com/bitqate/cli/commit/bfd863583c44f7cb7a2987c8b237fe64102c1048))
+* **deploy:** create compose projects in the chosen workspace ([e6c39cd](https://github.com/bitqate/cli/commit/e6c39cd48a739d4abd34d43565b5eee05b2829e0))
+* **deploy:** wait for the saved result before reporting a followed deployment ([77e829d](https://github.com/bitqate/cli/commit/77e829d30224f011c9c355dc92762437ffe029e9))
+* **games:** keep new valheim deployments unlisted until they have a password ([d8cfbde](https://github.com/bitqate/cli/commit/d8cfbde3f4ca7ab0bc1b12042b02babc3af74be2))
+* **games:** start terraria with a world and reinstall with the game's own start command ([98c34d8](https://github.com/bitqate/cli/commit/98c34d880c8f1edc0e6126d62090707cd4ac718a))
+* **servers:** follow a slow dockerfile build instead of giving up on it ([a17fc42](https://github.com/bitqate/cli/commit/a17fc429c977eb790aaf9b9278c996d8432d14fc))
+* **servers:** keep waiting for a dockerfile build through a lost connection ([fba9363](https://github.com/bitqate/cli/commit/fba9363f913207faf5449d8ef9a858639318fff8))
+* **vms:** say that a refused reverse dns change is retried ([d06b183](https://github.com/bitqate/cli/commit/d06b183fe3ccb94517d58a6a53a5e5b63e6ca487))
+
 ## [1.1.0](https://github.com/bitqate/cli/compare/v1.0.0...v1.1.0) (2026-12-26)
 
 
