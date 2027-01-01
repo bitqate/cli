@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { resolveResource } from '../src/core/resolve';
+import { resolveOption, resolveResource } from '../src/core/resolve';
 import { CliError } from '../src/core/errors';
 import { openUrl, portalUrl } from '../src/core/portal';
 import { makeTheme } from '../src/ui/theme';
@@ -158,5 +158,41 @@ describe('resolveOption', () => {
       'node',
     ).catch((e) => e);
     expect(both).toBe('n2');
+  });
+});
+
+describe('resolveOption without a value', () => {
+  const regions = [
+    { id: 'd1', name: 'ca-mo-01', location: 'Montreal' },
+    { id: 'd2', name: 'us-ny-01', location: 'New York' },
+  ];
+  const resolve = (list: any[]) =>
+    resolveOption(
+      {
+        api: () => ({ get: async () => ({ daemons: list }) }),
+        io: { interactive: false, json: false, theme },
+      } as any,
+      ['daemons'],
+      undefined,
+      ['id', 'name', 'location'],
+      'region',
+    );
+
+  test('takes the only choice', async () => {
+    expect(await resolve(regions.slice(0, 1))).toBe('d1');
+  });
+
+  test('names the flag and the choices outside a terminal', async () => {
+    const err = await resolve(regions).catch((e) => e);
+    expect(err).toBeInstanceOf(CliError);
+    expect(err.code).toBe('usage');
+    expect(err.message).toContain('--region');
+    expect(err.message).toContain('us-ny-01');
+  });
+
+  test('says when there is nothing to choose', async () => {
+    const err = await resolve([]).catch((e) => e);
+    expect(err.code).toBe('server');
+    expect(err.message).toBe('No region is available right now');
   });
 });
