@@ -3,6 +3,7 @@ import { usageError } from './errors';
 
 const PORTAL_URL = 'https://portal.bitqate.com';
 const SAFE_URL = /^https?:\/\/[A-Za-z0-9.:/\[\]?=-]+$/;
+const LAUNCH_WAIT_MS = 3_000;
 
 export function portalUrl(
   kind: 'vm' | 'server' | 'home' | 'cli',
@@ -29,9 +30,14 @@ export function launcher(): { cmd: string; args: (url: string) => string[] } {
 function trySpawn(cmd: string, args: string[]): Promise<number | null> {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, { stdio: 'ignore' });
-    child.on('error', () => resolve(null));
-    child.on('close', (code) => resolve(code ?? 0));
-    child.unref();
+    const done = (code: number | null) => {
+      clearTimeout(timer);
+      child.unref();
+      resolve(code);
+    };
+    const timer = setTimeout(() => done(0), LAUNCH_WAIT_MS);
+    child.on('error', () => done(null));
+    child.on('close', (code) => done(code ?? 0));
   });
 }
 
