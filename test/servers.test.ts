@@ -152,6 +152,25 @@ describe('servers create --dockerfile', () => {
     expect(lines(result, ctx.io)).toContain('mc is being built');
   });
 
+  test('a lost connection during the build keeps waiting', async () => {
+    const { ctx, looks } = buildCtx(building, [
+      new CliError('network', 'timed out'),
+      { image: `bitqate/custom:${SRV_ID}` },
+    ]);
+    const result = await createCmd.run(ctx);
+    expect(looks).toHaveLength(0);
+    expect(lines(result, ctx.io)).toContain('Created mc');
+  }, 10_000);
+
+  test('giving up on a long build says the deployment exists', async () => {
+    const pending = { image: `pending:bitqate/custom:${SRV_ID}` };
+    const { ctx } = buildCtx(building, [pending, pending, pending]);
+    ctx.flags['wait-timeout'] = '1';
+    const err = (await createCmd.run(ctx).catch((e: any) => e)) as CliError;
+    expect(err.code).toBe('timeout');
+    expect(err.hint).toContain('The deployment exists');
+  }, 10_000);
+
   test('a lost answer says the deployment may exist', async () => {
     const { ctx } = buildCtx(() => {
       throw new CliError('network', 'timed out');

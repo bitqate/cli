@@ -216,18 +216,27 @@ async function waitForBuild(
             );
             return { value: building ? null : true, status: 'building' };
           } catch (err) {
-            if (err instanceof CliError && err.code === 'forbidden')
+            if (!(err instanceof CliError)) throw err;
+            if (err.code === 'forbidden')
               return { value: false, status: 'building' };
-            if (err instanceof CliError && err.code === 'not_found')
+            if (err.code === 'not_found')
               throw new CliError(
                 'server',
                 `The build of ${resolved.name} failed and the deployment was removed. The unused part of the charge is back on your balance.`,
               );
+            if (['network', 'server', 'rate_limited'].includes(err.code))
+              return { value: null, status: 'building' };
             throw err;
           }
         },
         { timeoutMs: waitTimeoutMs(ctx), label: 'the build' },
-      ),
+      ).catch((err) => {
+        if (err instanceof CliError && err.code === 'timeout')
+          throw new CliError('timeout', err.message, {
+            hint: 'The deployment exists and its build may still be running. Check with bitqate servers list before you try again',
+          });
+        throw err;
+      }),
     { endStyle: 'ok' },
   );
 }
@@ -716,6 +725,7 @@ register({
       };
     }
     const data: Record<string, unknown> = { id, name, mode };
+    if (building) data.status = 'building';
     if (database && (ctx.flags.wait || (ctx.io.interactive && !ctx.io.json))) {
       const conn = await databaseConnection(ctx, { id, name }, database);
       return {

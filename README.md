@@ -285,6 +285,7 @@ in the dashboard afterwards, or upload local code with
   request body instead of sending it; `--yes` skips the final confirm.
   Both return as soon as the API accepts the request; pass `--wait` to
   block until a VM is running or a game server has finished installing.
+  `servers create --dockerfile` always waits for the build.
 - `ssh <name>` connects over SSH; arguments after `--` go to `ssh`
   (`bitqate ssh box -- -L 8080:localhost:80`). With `--json` it prints
   `{host, user, port, host_key_fingerprint}` instead. `open <name>`
