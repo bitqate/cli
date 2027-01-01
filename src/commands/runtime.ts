@@ -499,7 +499,8 @@ register({
     database: {
       type: 'string',
       placeholder: 'name',
-      description: 'Target database/schema name (default: server default)',
+      description:
+        "Target database name (default: the server's default, for MySQL the source's name)",
     },
     replace: {
       type: 'boolean',
