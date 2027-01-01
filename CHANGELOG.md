@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/bitqate/cli/compare/v1.2.0...v1.2.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **cli:** keep login waiting while the browser opens ([89c5d21](https://github.com/bitqate/cli/commit/89c5d2132f02257459a055a6155c900634867373))
+
 ## [1.2.0](https://github.com/bitqate/cli/compare/v1.1.0...v1.2.0) (2027-01-01)
 
 
