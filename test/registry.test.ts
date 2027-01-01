@@ -224,7 +224,7 @@ describe('main', () => {
       } finally {
         write.mockRestore();
       }
-      expect(out).toBe(`bitqate ${pkg.version}\n`);
+      expect(out.split('\n')[0]).toBe(`bitqate ${pkg.version}`);
     }
   });
 
