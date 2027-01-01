@@ -39,6 +39,7 @@ import {
 import { statSync } from 'node:fs';
 import path from 'node:path';
 
+const BUILD_REQUEST_TIMEOUT_MS = 120_000;
 const NAME_RE = /^[A-Za-z0-9 ._-]+$/;
 
 function checkmark(ui: { theme: any }, msg: string): string {
@@ -197,7 +198,57 @@ async function waitForInstall(
   );
 }
 
-const CREATE_BUILD_TIMEOUT_MS = 100_000;
+async function waitForBuild(
+  ctx: RunContext,
+  resolved: { id: string; name: string },
+): Promise<boolean> {
+  return task(
+    `Building ${resolved.name}`,
+    ctx.io.theme,
+    async () =>
+      waitPoll(
+        { name: resolved.name, kind: 'servers' },
+        async () => {
+          try {
+            const resp = await ctx.api().get(['servers', resolved.id]);
+            const building = String(resp?.server?.image ?? '').startsWith(
+              'pending:',
+            );
+            return { value: building ? null : true, status: 'building' };
+          } catch (err) {
+            if (err instanceof CliError && err.code === 'forbidden')
+              return { value: false, status: 'building' };
+            if (err instanceof CliError && err.code === 'not_found')
+              throw new CliError(
+                'server',
+                `The build of ${resolved.name} failed and the deployment was removed. The unused part of the charge is back on your balance.`,
+              );
+            throw err;
+          }
+        },
+        { timeoutMs: waitTimeoutMs(ctx), label: 'the build' },
+      ),
+    { endStyle: 'ok' },
+  );
+}
+
+async function postServer(ctx: RunContext, body: Record<string, unknown>) {
+  try {
+    return await ctx
+      .api()
+      .post(
+        ['servers'],
+        body,
+        body.mode === 'dockerfile' ? BUILD_REQUEST_TIMEOUT_MS : undefined,
+      );
+  } catch (err) {
+    if (err instanceof CliError && err.code === 'network')
+      throw new CliError('network', err.message, {
+        hint: 'The deployment may exist already. Check with bitqate servers list before you try again',
+      });
+    throw err;
+  }
+}
 
 register({
   path: ['servers', 'list'],
@@ -599,18 +650,14 @@ register({
 
     const t0 = Date.now();
     const resp = await task('Creating server', ctx.io.theme, () =>
-      ctx
-        .api()
-        .post(
-          ['servers'],
-          body,
-          mode === 'dockerfile' ? CREATE_BUILD_TIMEOUT_MS : undefined,
-        ),
+      postServer(ctx, body),
     );
     const id = resp?.id;
     if (!id) throw new CliError('server', 'Unexpected create response');
     printWarnings(ctx, resp);
     const ref = /\s/.test(name) ? `"${name}"` : name;
+    const building =
+      resp.status === 'building' && !(await waitForBuild(ctx, { id, name }));
 
     if (pkg) {
       let up: any;
@@ -700,9 +747,7 @@ register({
             ? checkmark(ui, `${name} is now being installed`)
             : checkmark(
                 ui,
-                resp.building
-                  ? `${name} is still being built`
-                  : `Created ${name}`,
+                building ? `${name} is being built` : `Created ${name}`,
               ),
           ...(mode === 'egg'
             ? [
