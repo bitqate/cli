@@ -160,7 +160,7 @@ function rdnsDone(
     lines.push(
       theme.paint(
         'muted',
-        '  Saved. It can take a few minutes before lookups show it.',
+        "  Saved, but the DNS server didn't accept it yet. BitQate tries again every few minutes.",
       ),
     );
   return lines;
