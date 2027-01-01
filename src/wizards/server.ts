@@ -3,7 +3,7 @@ import path from 'node:path';
 import { CliError, usageError } from '../core/errors';
 import { publicRequest } from '../core/client';
 import { priceMap, serverMonthly } from '../core/pricing';
-import { findGame, GAMES, type GameEntry } from '../data/games';
+import { findGame, gameByEggUrl, GAMES, type GameEntry } from '../data/games';
 import {
   DATABASES,
   findDatabase,
@@ -345,6 +345,7 @@ export async function pickSource(
     return {
       mode: 'egg',
       eggUrl: String(f['egg-url']),
+      game: gameByEggUrl(String(f['egg-url'])),
       label: String(f['egg-url']),
       defaultName: 'game-server',
     };

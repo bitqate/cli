@@ -95,13 +95,14 @@ export const GAMES: GameEntry[] = [
     eggUrl:
       'https://raw.githubusercontent.com/pelican-eggs/eggs/master/game_eggs/steamcmd_servers/rust/rust_autowipe/egg-rust-autowipe.json',
     startup:
-      './RustDedicated -batchmode +server.port {{SERVER_PORT}} +server.identity "rust" +rcon.port {{RCON_PORT}} +rcon.password "{{RCON_PASS}}" +rcon.web true +server.hostname "{{HOSTNAME}}" +server.maxplayers {{MAX_PLAYERS}} +server.worldsize {{WORLD_SIZE}} +server.seed {{WORLD_SEED}} +server.saveinterval {{SAVEINTERVAL}}',
+      './RustDedicated -batchmode +server.port {{SERVER_PORT}} +server.identity "rust" +rcon.port {{RCON_PORT}} +rcon.password "{{RCON_PASS}}" +rcon.web true +server.hostname "{{HOSTNAME}}" +server.queryport {{QUERY_PORT}} +server.maxplayers {{MAX_PLAYERS}} +server.worldsize {{WORLD_SIZE}} +server.seed {{WORLD_SEED}} +server.saveinterval {{SAVEINTERVAL}}',
     variables: {
       HOSTNAME: 'A Rust Server',
       MAX_PLAYERS: '40',
       WORLD_SIZE: '3000',
       WORLD_SEED: '0',
       RCON_PORT: '28016',
+      QUERY_PORT: '28017',
       RCON_PASS: 'CHANGEME',
       SAVEINTERVAL: '60',
     },
@@ -190,7 +191,7 @@ export const GAMES: GameEntry[] = [
     eggUrl:
       'https://raw.githubusercontent.com/pelican-eggs/eggs/master/game_eggs/terraria/vanilla/egg-terraria-vanilla.json',
     startup:
-      './TerrariaServer.bin.x86_64 -world "{{WORLD_NAME}}" -port {{SERVER_PORT}} -maxplayers {{MAX_PLAYERS}} -worldsize {{WORLD_SIZE}} -difficulty {{WORLD_DIFFICULTY}} -motd "{{SERVER_MOTD}}"',
+      'mkdir -p /home/container/saves/Worlds && exec ./TerrariaServer.bin.x86_64 -world "/home/container/saves/Worlds/{{WORLD_NAME}}.wld" -autocreate {{WORLD_SIZE}} -worldname "{{WORLD_NAME}}" -port {{SERVER_PORT}} -maxplayers {{MAX_PLAYERS}} -difficulty {{WORLD_DIFFICULTY}} -motd "{{SERVER_MOTD}}"',
     variables: {
       WORLD_NAME: 'world',
       MAX_PLAYERS: '8',
@@ -200,6 +201,9 @@ export const GAMES: GameEntry[] = [
     },
   },
 ];
+
+export const gameByEggUrl = (url: string): GameEntry | undefined =>
+  GAMES.find((g) => g.eggUrl === url);
 
 export function findGame(name: string): GameEntry | undefined {
   const n = name.toLowerCase();

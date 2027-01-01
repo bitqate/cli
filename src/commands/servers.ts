@@ -6,7 +6,7 @@ import { priceMap, serverMonthly } from '../core/pricing';
 import { envFromFilesAndFlags } from '../core/validate';
 import { resolveOption, resolveResource } from '../core/resolve';
 import { detailToLines, sanitize } from '../core/output';
-import { findGame, GAMES } from '../data/games';
+import { findGame, gameByEggUrl, GAMES } from '../data/games';
 import {
   connectionString,
   databaseForImage,
@@ -835,7 +835,22 @@ register({
     await confirmDestroy(ctx, name);
     const body: Record<string, unknown> = {};
     if (ctx.flags.image) body.image = ctx.flags.image;
-    if (ctx.flags['egg-url']) body.eggUrl = ctx.flags['egg-url'];
+    if (ctx.flags['egg-url']) {
+      const eggUrl = String(ctx.flags['egg-url']).trim();
+      body.eggUrl = eggUrl;
+      const game = gameByEggUrl(eggUrl);
+      if (game) {
+        const current = await ctx
+          .api()
+          .get(['servers', id])
+          .catch(() => null);
+        if (current?.server && current.server.egg_url !== eggUrl) {
+          body.image = game.image;
+          body.startup = game.startup;
+          body.variables = game.variables;
+        }
+      }
+    }
     const resp = await ctx.api().post(['servers', id, 'reinstall'], body);
     printWarnings(ctx, resp);
     return {
