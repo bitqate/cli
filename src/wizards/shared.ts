@@ -58,7 +58,14 @@ export async function pickWorkspace(
   workspaces: any[],
   theme: Theme,
 ): Promise<string | undefined> {
-  if (flagValue || !workspaces.length) return flagValue;
+  if (flagValue) {
+    const lower = flagValue.toLowerCase();
+    const matches = workspaces.filter((w: any) =>
+      [w.id, w.name].some((v) => String(v ?? '').toLowerCase() === lower),
+    );
+    return matches.length === 1 ? matches[0].id : flagValue;
+  }
+  if (!workspaces.length) return undefined;
   const picked = await select(
     {
       message: 'Billed to',

@@ -72,7 +72,7 @@ export function databaseImage(s: PlannedService): string {
 
 export function serviceBody(
   s: PlannedService,
-  opts: { region: string },
+  opts: { region: string; teamId?: string },
 ): { body: Record<string, unknown>; extraPorts: number[] } {
   const body: Record<string, unknown> = {
     name: s.name,
@@ -82,6 +82,7 @@ export function serviceBody(
     disk: s.diskGb,
     variables: s.env,
     autoStart: false,
+    ...(opts.teamId ? { teamId: opts.teamId } : {}),
   };
   if (s.extraMounts.length) {
     body.extraMounts = s.extraMounts.map((m) => ({
@@ -281,6 +282,16 @@ export async function runCompose(
   )
     return { data: { cancelled: true }, render: () => ({ lines: [] }) };
 
+  const teamId = ctx.flags.workspace
+    ? await resolveOption(
+        ctx,
+        ['workspaces'],
+        ctx.flags.workspace,
+        ['id', 'name'],
+        'workspace',
+      )
+    : undefined;
+
   const created: Array<{ name: string; id: string }> = [];
   const perWarnings = new Map<string, string[]>();
   const warn = (name: string, w: string) => {
@@ -295,7 +306,10 @@ export async function runCompose(
 
   try {
     const proj = await task('Creating project', ctx.io.theme, () =>
-      ctx.api().post(['projects'], { name: plan.name }),
+      ctx.api().post(['projects'], {
+        name: plan.name,
+        ...(teamId ? { workspace_id: teamId } : {}),
+      }),
     );
     const projectId = String(proj?.project?.id ?? proj?.id ?? '');
     const prod = (proj?.project?.environments ?? proj?.environments ?? []).find(
@@ -334,7 +348,7 @@ export async function runCompose(
 
     const databases: { s: PlannedService; id: string }[] = [];
     for (const s of plan.services.filter((x) => x.kind === 'database')) {
-      const { body } = serviceBody(s, { region });
+      const { body } = serviceBody(s, { region, teamId });
       const r = await task(`Creating ${s.name}`, ctx.io.theme, () =>
         ctx.api().post(['servers'], body),
       );
@@ -361,7 +375,7 @@ export async function runCompose(
     for (const w of rewriteDbPorts(plan.services, assigned)) warn('plan', w);
 
     for (const s of plan.services.filter((x) => x.kind !== 'database')) {
-      const { body, extraPorts } = serviceBody(s, { region });
+      const { body, extraPorts } = serviceBody(s, { region, teamId });
       const r = await task(`Creating ${s.name}`, ctx.io.theme, () =>
         ctx.api().post(['servers'], body),
       );

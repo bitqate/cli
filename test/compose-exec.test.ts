@@ -71,6 +71,8 @@ function fakeCtx(
       if (p[0] === 'prices') return { prices: [] };
       if (p[0] === 'daemons')
         return { daemons: [{ id: 'd1', name: 'r1', location: 'x' }] };
+      if (p[0] === 'workspaces')
+        return { workspaces: [{ id: 't1', name: 'team-1' }] };
       if (p[0] === 'servers') {
         return { server: { address: { host: 'h', port: 26401 } } };
       }
@@ -157,6 +159,29 @@ describe('runCompose happy path', () => {
     const link = readComposeLink(dir);
     expect(link?.project.id).toBe('p1');
     expect(Object.keys(link!.services)).toEqual(['db', 'cache', 'api']);
+  });
+  test('--workspace owns the project and every deployment', async () => {
+    fs.rmSync(path.join(dir, '.bitqate.json'), { force: true });
+    const calls: string[] = [];
+    const ctx = fakeCtx(calls);
+    ctx.flags.workspace = 'team-1';
+    await runCompose(ctx, dir, 'compose.yaml');
+    expect(calls.find((c) => c.startsWith('POST projects'))).toContain(
+      '"workspace_id":"t1"',
+    );
+    const creates = calls.filter((c) => c.startsWith('POST servers {'));
+    expect(creates.length).toBe(3);
+    for (const c of creates) expect(c).toContain('"teamId":"t1"');
+  });
+  test('an unknown --workspace creates nothing', async () => {
+    fs.rmSync(path.join(dir, '.bitqate.json'), { force: true });
+    const calls: string[] = [];
+    const ctx = fakeCtx(calls);
+    ctx.flags.workspace = 'nope';
+    await expect(runCompose(ctx, dir, 'compose.yaml')).rejects.toThrow(
+      /Unknown workspace/,
+    );
+    expect(calls.some((c) => c.startsWith('POST'))).toBe(false);
   });
   test('private-network failure → warning + non-zero exit after summary', async () => {
     fs.rmSync(path.join(dir, '.bitqate.json'), { force: true });
