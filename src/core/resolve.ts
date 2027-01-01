@@ -163,7 +163,7 @@ export async function resolveOption(
       throw usageError(`Pass --${label.toLowerCase()}. Choices: ${choices}`);
     return select(
       {
-        message: `Choose a ${label}`,
+        message: `Choose the ${label}`,
         options: pool.map((i) => {
           const [name, ...rest] = fields
             .filter((f) => f !== 'id' && i[f])
