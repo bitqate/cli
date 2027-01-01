@@ -84,7 +84,7 @@ export const GAMES: GameEntry[] = [
       SERVER_NAME: 'My Valheim Server',
       WORLD: 'Dedicated',
       PASSWORD: '',
-      PUBLIC_SERVER: '1',
+      PUBLIC_SERVER: '0',
     },
   },
   {
