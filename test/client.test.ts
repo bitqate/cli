@@ -145,6 +145,18 @@ describe('ApiClient', () => {
     }
   });
 
+  test('a failed build brings its output along', async () => {
+    behavior = () =>
+      Response.json(
+        { success: false, message: 'Failed', buildLog: '#5 marker\nexit 1' },
+        { status: 500 },
+      );
+    await expect(client().post(['servers'], {})).rejects.toMatchObject({
+      message: 'Failed',
+      buildLog: '#5 marker\nexit 1',
+    });
+  });
+
   test('treats non-JSON responses as server errors without dumping HTML', async () => {
     behavior = () =>
       new Response('<html><body>huge error page</body></html>', {

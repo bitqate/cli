@@ -25,6 +25,9 @@ export function sanitizeStyled(value: string): string {
     .join('');
 }
 
+const sanitizeLines = (value: string): string[] =>
+  value.split('\n').map((line) => sanitize(line.replace(OTHER_ESC, '')));
+
 export function sanitizeDeep(value: unknown): unknown {
   if (typeof value === 'string') return sanitize(value);
   if (Array.isArray(value)) return value.map(sanitizeDeep);
@@ -157,6 +160,8 @@ export function printError(err: CliError, json: boolean, theme?: Theme): void {
     };
     if (err.status !== undefined) payload.status = err.status;
     if (err.retryAfter !== undefined) payload.retry_after = err.retryAfter;
+    if (err.buildLog)
+      payload.build_log = sanitizeLines(err.buildLog).join('\n');
     process.stderr.write(`${JSON.stringify({ error: payload })}\n`);
     return;
   }
@@ -167,6 +172,12 @@ export function printError(err: CliError, json: boolean, theme?: Theme): void {
   process.stderr.write(
     `${[`${glyph} ${first}`, ...more.map((l) => `  ${l}`)].join('\n')}\n`,
   );
+  if (err.buildLog)
+    process.stderr.write(
+      `\n${sanitizeLines(err.buildLog)
+        .map((l) => `  ${l}`)
+        .join('\n')}\n`,
+    );
   const hint = errorHint(err);
   if (hint)
     process.stderr.write(

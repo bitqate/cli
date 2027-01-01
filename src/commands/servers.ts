@@ -197,6 +197,8 @@ async function waitForInstall(
   );
 }
 
+const CREATE_BUILD_TIMEOUT_MS = 100_000;
+
 register({
   path: ['servers', 'list'],
   summary: 'List your servers',
@@ -597,7 +599,13 @@ register({
 
     const t0 = Date.now();
     const resp = await task('Creating server', ctx.io.theme, () =>
-      ctx.api().post(['servers'], body),
+      ctx
+        .api()
+        .post(
+          ['servers'],
+          body,
+          mode === 'dockerfile' ? CREATE_BUILD_TIMEOUT_MS : undefined,
+        ),
     );
     const id = resp?.id;
     if (!id) throw new CliError('server', 'Unexpected create response');
@@ -692,7 +700,12 @@ register({
         lines: [
           mode === 'egg'
             ? checkmark(ui, `${name} is now being installed`)
-            : checkmark(ui, `Created ${name}`),
+            : checkmark(
+                ui,
+                resp.building
+                  ? `${name} is still being built`
+                  : `Created ${name}`,
+              ),
           ...(mode === 'egg'
             ? [
                 `  ${ui.theme.paint('muted', `Check progress with bitqate servers install-state ${ref}`)}`,

@@ -32,6 +32,7 @@ export class CliError extends Error {
   readonly status?: number;
   readonly retryAfter?: number;
   readonly hint?: string;
+  buildLog?: string;
 
   constructor(
     code: ErrorCode,

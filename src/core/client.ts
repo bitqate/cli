@@ -190,11 +190,13 @@ export class ApiClient {
           ? data.message
           : `Request failed (HTTP ${resp.status})`;
       const retryAfter = resp.headers.get('Retry-After');
-      throw statusToError(
+      const error = statusToError(
         resp.status,
         message,
         retryAfter ? Number(retryAfter) : undefined,
       );
+      if (typeof data?.buildLog === 'string') error.buildLog = data.buildLog;
+      throw error;
     }
     return data;
   }
