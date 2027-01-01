@@ -990,9 +990,8 @@ register({
       { id, name },
       deploymentId,
       timeoutMs,
+      'Rollback failed',
     );
-    if (dep.status === 'failed')
-      throw new CliError('server', 'Rollback failed');
     return {
       data: {
         id,
@@ -1111,9 +1110,8 @@ register({
       { id, name },
       deploymentId,
       timeoutMs,
+      'Redeploy failed',
     );
-    if (dep.status === 'failed')
-      throw new CliError('server', 'Redeploy failed');
     return {
       data: {
         id,

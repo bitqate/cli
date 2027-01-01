@@ -1,3 +1,4 @@
+import { CliError } from '../core/errors';
 import { waitPoll } from '../core/confirm';
 import { sanitize } from '../core/output';
 import type { RunContext } from '../registry';
@@ -7,6 +8,7 @@ export async function followDeployment(
   resolved: { id: string; name: string },
   deploymentId: string,
   timeoutMs: number,
+  failure = 'Deployment failed',
 ): Promise<any> {
   let printed = 0;
   const dep = await waitPoll(
@@ -24,9 +26,11 @@ export async function followDeployment(
         .api()
         .get(['servers', resolved.id, 'deployments', deploymentId]);
       const status = detail?.deployment?.status ?? 'unknown';
-      return { value: detail?.deployment ?? { status }, status };
+      const running = ['building', 'pending', 'unknown'].includes(status);
+      return { value: running ? null : detail.deployment, status };
     },
     { timeoutMs, label: 'deployment' },
   );
+  if (dep.status !== 'success') throw new CliError('server', failure);
   return dep;
 }

@@ -630,8 +630,6 @@ register({
           up.deploymentId,
           waitTimeoutMs(ctx),
         );
-        if (dep.status === 'failed')
-          throw new CliError('server', 'Deployment failed');
         const secs = (Date.now() - t0) / 1000;
         return {
           data: {
@@ -1329,8 +1327,6 @@ register({
           deploymentId,
           waitTimeoutMs(ctx),
         );
-        if (dep.status === 'failed')
-          throw new CliError('server', 'Deployment failed');
         return {
           data: { ...d, status: dep.status },
           render: (_v, ui) => ({
@@ -1386,8 +1382,6 @@ register({
       deploymentId,
       waitTimeoutMs(ctx),
     );
-    if (dep.status === 'failed')
-      throw new CliError('server', 'Deployment failed');
     const data = { id, deploymentId, status: dep.status };
     return {
       data,
