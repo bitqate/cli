@@ -170,6 +170,7 @@ register({
     let lastT: string | null = null;
     let sinceSec = since;
     let connected = false;
+    let printed = false;
     let stopNoted = false;
     let failures = 0;
     for (;;) {
@@ -177,7 +178,7 @@ register({
       try {
         const resp = await ctx.api().stream(['servers', id, 'logs'], {
           follow: 1,
-          tail: lastT ? 5000 : tail,
+          tail: lastT ? 5000 : printed ? 0 : tail,
           since: sinceSec,
         });
         connected = true;
@@ -190,6 +191,7 @@ register({
             // Reconnects resume at whole seconds; skip what was printed.
             if (lastT && entry.t && entry.t <= lastT) continue;
             if (entry.t) lastT = entry.t;
+            printed = true;
             stopNoted = false;
             process.stdout.write(
               ctx.io.json

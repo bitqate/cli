@@ -290,6 +290,28 @@ test('following logs waits out a stop, a missing container and an outage', async
   expect(tails).toEqual([200, 200, 200, 200, 200, 200, 5000]);
 });
 
+test('lines without a time are not printed again after a stop', async () => {
+  const tails: unknown[] = [];
+  const answers = [
+    () => new Response('{"t":null,"line":"hello"}\n{"event":"exit"}\n'),
+    () => {
+      throw new CliError('unauthenticated', 'Signed out');
+    },
+  ];
+  await follow(
+    'servers logs',
+    { follow: true },
+    {
+      get: async () => server,
+      stream: async (_: unknown, query: any) => {
+        tails.push(query.tail);
+        return answers.shift()!();
+      },
+    },
+  );
+  expect(tails).toEqual([200, 0]);
+});
+
 test('an import keeps printing after the node drops old lines', async () => {
   const jobs = [
     { status: 'running', lines: ['a', 'b'], droppedLines: 0 },
