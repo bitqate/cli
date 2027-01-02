@@ -133,7 +133,7 @@ function parseInput(raw: unknown, i: number): StackInput {
   if (!isTable(raw)) fail(`${where} must be a table`);
   knownKeys(
     raw,
-    ['key', 'label', 'description', 'type', 'default', 'required'],
+    ['key', 'label', 'description', 'type', 'default', 'required', 'refuse'],
     where,
   );
   const key = str(raw.key, `${where}.key`, 32);

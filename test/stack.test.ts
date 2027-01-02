@@ -376,6 +376,13 @@ test('a resources table keeps the defaults it leaves out', () => {
   expect(services[0].resources).toEqual({ ram: 256, cpu: 100, disk: 5 });
 });
 
+test('an input may refuse characters', () => {
+  const { inputs } = parseStackConfig(
+    '[services.web]\nimage = "nginx"\n[[inputs]]\nkey = "pw"\nlabel = "Password"\nrefuse = ["@"]',
+  );
+  expect(inputs[0].key).toBe('pw');
+});
+
 test('unknown keys are named and passwords stay as typed', () => {
   const stack = (rest: string) =>
     parseStackConfig(`[services.web]\nimage = "nginx"\n${rest}`);
