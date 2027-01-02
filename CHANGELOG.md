@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.2](https://github.com/bitqate/cli/compare/v1.2.1...v1.2.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* repair deploy, compose, vps, database import, ssh and setup wizard faults ([58900d4](https://github.com/bitqate/cli/commit/58900d4672d00789ab91fc9c22b854afa54b75f6))
+
 ## [1.2.1](https://github.com/bitqate/cli/compare/v1.2.0...v1.2.1) (2027-01-01)
 
 
