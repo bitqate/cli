@@ -58,7 +58,19 @@ register({
     let vm: { id: string; name: string } | null = null;
     let srv: { id: string; name: string } | null = null;
     if (isUuid(ref)) {
-      vm = { id: ref, name: ref };
+      const [vms, servers] = await Promise.allSettled([
+        ctx.api().get(['vms']),
+        ctx.api().get(['servers']),
+      ]);
+      const has = (list: PromiseSettledResult<any>, key: string) =>
+        list.status === 'fulfilled' &&
+        (list.value?.[key] ?? []).some((r: { id: string }) => r.id === ref);
+      if (has(vms, 'vms')) vm = { id: ref, name: ref };
+      else if (has(servers, 'servers')) srv = { id: ref, name: ref };
+      else {
+        const failed = [vms, servers].find((l) => l.status === 'rejected');
+        if (failed) throw (failed as PromiseRejectedResult).reason;
+      }
     } else {
       try {
         vm = await resolveResource(ctx, 'vms', ref, ctx.io.theme);
@@ -66,11 +78,11 @@ register({
       try {
         srv = await resolveResource(ctx, 'servers', ref, ctx.io.theme);
       } catch {}
-      if (!vm && !srv)
-        throw new CliError('not_found', `No VM or server matches '${ref}'`, {
-          hint: 'Run bitqate vms list or bitqate servers list',
-        });
     }
+    if (!vm && !srv)
+      throw new CliError('not_found', `No VM or server matches '${ref}'`, {
+        hint: 'Run bitqate vms list or bitqate servers list',
+      });
     const target = vm ?? srv;
     if (!target) throw usageError('Nothing to open');
     const url = portalUrl(srv && !vm ? 'server' : 'vm', target.id);
