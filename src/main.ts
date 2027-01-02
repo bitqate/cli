@@ -24,12 +24,14 @@ import {
 } from './core/output';
 import { encodePathSegment, isApiTokenFormat } from './core/validate';
 import {
+  canonicalize,
   commands,
   expandShortcut,
   findGroup,
   groupDefault,
   groups,
   matchPath,
+  subcommandsOf,
 } from './registry';
 import { commandHelp, groupHelp, rootHelp, rootOverview } from './ui/help';
 import { isInteractive } from './ui/spinner';
@@ -56,6 +58,22 @@ import './commands/context';
 
 function commandNames(): string[] {
   return commands.map((c) => c.path.join(' '));
+}
+
+function suggestCommand(words: string[]): string | null {
+  const guess = suggest(words.join(' '), commandNames());
+  if (guess) return guess;
+  const canonical = canonicalize(words);
+  for (let n = canonical.length; n >= 2; n--) {
+    const near = suggest(
+      canonical.slice(0, n).join(' '),
+      subcommandsOf(canonical.slice(0, 1))
+        .filter((c) => c.path.length === n)
+        .map((c) => c.path.join(' ')),
+    );
+    if (near) return near;
+  }
+  return null;
 }
 
 const CONFIRM_HINT = 'pass --yes to confirm';
@@ -178,7 +196,9 @@ async function rootScreen(io: {
 }
 
 export async function main(argv: string[]): Promise<number> {
-  const { flagArgv, restArgv } = splitGlobalFlags(expandShortcut(argv));
+  const split = splitGlobalFlags(argv);
+  const { flagArgv } = split;
+  const restArgv = expandShortcut(split.restArgv);
   const theme = makeTheme(
     flagArgv.includes('--no-color') ? 0 : detectLevel(process.stderr),
     useUnicode(),
@@ -220,11 +240,14 @@ export async function main(argv: string[]): Promise<number> {
   const command = matched.command ?? fallback;
   const consumed = fallback ? leading.length : matched.consumed;
   if (!command) {
-    if (findGroup(leading) || subcommandsExist(leading)) {
+    if (
+      subcommandsOf(canonicalize(leading)).length ||
+      (wantsHelp && findGroup(leading))
+    ) {
       process.stdout.write(`${groupHelp(leading, theme)}\n`);
       return 0;
     }
-    const guess = suggest(leading.join(' '), commandNames());
+    const guess = suggestCommand(leading);
     throw usageError(
       `Unknown command '${leading.join(' ')}'` +
         (guess ? `. Did you mean 'bitqate ${guess}'?` : ''),
@@ -371,13 +394,6 @@ export async function main(argv: string[]): Promise<number> {
     }
     throw err;
   }
-}
-
-function subcommandsExist(tokens: string[]): boolean {
-  return commands.some(
-    (c) =>
-      c.path.length > tokens.length && tokens.every((t, i) => c.path[i] === t),
-  );
 }
 
 export function wantsJson(argv: string[]): boolean {

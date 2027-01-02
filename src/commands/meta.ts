@@ -2,10 +2,10 @@ import { GLOBAL_FLAG_SPECS } from '../core/args';
 import { usageError } from '../core/errors';
 import { commandHelp, groupHelp, rootHelp } from '../ui/help';
 import {
+  canonicalize,
   commandAliases,
   commands,
   findCommand,
-  findGroup,
   groups,
   register,
   SHORTCUTS,
@@ -67,7 +67,14 @@ _bitqate "$@"
 register({
   path: ['help'],
   summary: 'Show help for a command',
-  args: [{ name: 'command', required: false, description: 'Command path' }],
+  args: [
+    {
+      name: 'command',
+      required: false,
+      variadic: true,
+      description: 'Command path',
+    },
+  ],
   flags: {},
   scope: null,
   examples: ['bitqate help', 'bitqate help vms create'],
@@ -84,7 +91,7 @@ register({
         data: { help: commandHelp(cmd, theme), command: cmd.path.join(' ') },
         render: (d) => ({ lines: [d.help] }),
       };
-    if (findGroup(ctx.args) || subcommandsOf(ctx.args).length)
+    if (subcommandsOf(canonicalize(ctx.args)).length)
       return {
         data: { help: groupHelp(ctx.args, theme) },
         render: (d) => ({ lines: [d.help] }),
