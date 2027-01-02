@@ -1,5 +1,6 @@
 import { money } from '../ui/format';
 import { relTime } from '../ui/format';
+import { resolveOption } from '../core/resolve';
 import { register } from '../registry';
 
 register({
@@ -96,7 +97,15 @@ register({
   async run(ctx) {
     const limit = ctx.flags.limit;
     const resp = await ctx.api().get(['transactions'], {
-      workspace: ctx.flags.workspace,
+      workspace: ctx.flags.workspace
+        ? await resolveOption(
+            ctx,
+            ['workspaces'],
+            ctx.flags.workspace,
+            ['id', 'name'],
+            'workspace',
+          )
+        : undefined,
       limit,
     });
     const data = resp?.transactions ?? [];
