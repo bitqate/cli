@@ -224,10 +224,11 @@ function parseService(name: string, raw: unknown): StackService {
   let resources = DEFAULT_RESOURCES;
   if (raw.resources !== undefined) {
     if (!isTable(raw.resources)) fail(`${name}.resources must be a table`);
+    const { ram, cpu, disk } = { ...DEFAULT_RESOURCES, ...raw.resources };
     resources = {
-      ram: int(raw.resources.ram, `${name}.resources.ram`, 128, 65536),
-      cpu: int(raw.resources.cpu, `${name}.resources.cpu`, 10, 1600),
-      disk: int(raw.resources.disk, `${name}.resources.disk`, 1, 500),
+      ram: int(ram, `${name}.resources.ram`, 128, 65536),
+      cpu: int(cpu, `${name}.resources.cpu`, 10, 1600),
+      disk: int(disk, `${name}.resources.disk`, 1, 500),
     };
   }
 

@@ -368,3 +368,10 @@ API = "{{services.api.host}}:{{services.api.port}}"
     expect(calls.some((c) => c.startsWith('POST'))).toBe(false);
   });
 });
+
+test('a resources table keeps the defaults it leaves out', () => {
+  const { services } = parseStackConfig(
+    '[services.web]\nimage = "nginx"\nresources = { ram = 256 }\n',
+  );
+  expect(services[0].resources).toEqual({ ram: 256, cpu: 100, disk: 5 });
+});
