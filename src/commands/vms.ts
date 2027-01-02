@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { CliError, usageError } from '../core/errors';
 import { confirmDestroy, waitPoll } from '../core/confirm';
 import { portalUrl, openUrl } from '../core/portal';
+import { POWER_DOING } from '../core/power';
 import { resolveOption, resolveResource } from '../core/resolve';
 import { detailToLines, sanitize } from '../core/output';
 import { task } from '../ui/spinner';
@@ -512,7 +513,8 @@ for (const op of ['start', 'stop', 'restart'] as const) {
     async run(ctx) {
       const resolved = await resolveVm(ctx);
       await ctx.api().post(['vms', resolved.id, op]);
-      if (!ctx.flags.wait) return ok({ id: resolved.id }, '');
+      if (!ctx.flags.wait)
+        return ok({ id: resolved.id }, `${POWER_DOING[op]} ${resolved.name}`);
       const targets =
         op === 'stop' ? new Set(['stopped']) : new Set(['running', 'active']);
       const vm = await waitForVm(
@@ -520,7 +522,7 @@ for (const op of ['start', 'stop', 'restart'] as const) {
         resolved,
         targets,
         VM_FAIL,
-        `${op[0].toUpperCase() + op.slice(1)}ing`,
+        POWER_DOING[op],
         { start: 'starting', stop: 'stopping', restart: 'restarting' }[op],
       );
       return {
@@ -636,7 +638,10 @@ register({
     await ctx
       .api()
       .patch(['vms', id, 'auto-renew'], { auto_renew: state === 'on' });
-    return ok({ id, auto_renew: state === 'on' }, '');
+    return ok(
+      { id, auto_renew: state === 'on' },
+      checkmark(ctx.io, `Auto-renew ${state} for ${name}`),
+    );
   },
 });
 

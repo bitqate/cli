@@ -4,7 +4,12 @@ import { confirmDestroy, waitPoll } from '../core/confirm';
 import { openUrl, portalUrl } from '../core/portal';
 import { priceMap, serverMonthly } from '../core/pricing';
 import { envFromFilesAndFlags } from '../core/validate';
-import { POWER_TIMEOUT_MS, sendPower, stillRunning } from '../core/power';
+import {
+  POWER_DOING,
+  POWER_TIMEOUT_MS,
+  sendPower,
+  stillRunning,
+} from '../core/power';
 import { resolveOption, resolveResource } from '../core/resolve';
 import { detailToLines, sanitize } from '../core/output';
 import { findGame, gameByEggUrl, GAMES } from '../data/games';
@@ -888,9 +893,12 @@ for (const op of ['start', 'stop', 'restart'] as const) {
       if (!ctx.flags.wait)
         return {
           data: { id: resolved.id, ...pullData },
-          ...(pull
-            ? { render: (_v: unknown, ui: any) => ({ lines: [imageLine(ui)] }) }
-            : {}),
+          render: (_v, ui) => ({
+            lines: [
+              ...(pull ? [imageLine(ui)] : []),
+              `${POWER_DOING[op]} ${resolved.name}`,
+            ],
+          }),
         };
       const targets =
         op === 'stop' ? new Set(['offline']) : new Set(['online']);
@@ -898,7 +906,7 @@ for (const op of ['start', 'stop', 'restart'] as const) {
         ctx,
         resolved,
         targets,
-        `${op[0].toUpperCase() + op.slice(1)}ing`,
+        POWER_DOING[op],
       );
       return {
         data: { ...server, ...pullData },

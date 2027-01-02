@@ -3,6 +3,12 @@ import { CliError } from './errors';
 
 export type PowerOp = 'start' | 'stop' | 'restart';
 
+export const POWER_DOING: Record<PowerOp, string> = {
+  start: 'Starting',
+  stop: 'Stopping',
+  restart: 'Restarting',
+};
+
 export const POWER_TIMEOUT_MS: Record<PowerOp, number> = {
   start: 610_000,
   stop: 120_000,
