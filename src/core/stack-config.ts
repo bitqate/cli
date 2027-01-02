@@ -118,9 +118,24 @@ function safeDockerfilePath(p: string): boolean {
   );
 }
 
+function knownKeys(
+  raw: Record<string, unknown>,
+  known: string[],
+  where = '',
+): void {
+  const unknown = Object.keys(raw).find((k) => !known.includes(k));
+  if (unknown)
+    fail(`${where ? `${where}: ` : ''}unknown key "${unknown.slice(0, 64)}"`);
+}
+
 function parseInput(raw: unknown, i: number): StackInput {
   const where = `inputs[${i}]`;
   if (!isTable(raw)) fail(`${where} must be a table`);
+  knownKeys(
+    raw,
+    ['key', 'label', 'description', 'type', 'default', 'required'],
+    where,
+  );
   const key = str(raw.key, `${where}.key`, 32);
   if (!KEY_RE.test(key)) {
     fail(`${where}.key must be lowercase letters, digits or _`);
@@ -155,6 +170,21 @@ function parseService(name: string, raw: unknown): StackService {
     );
   }
   if (!isTable(raw)) fail(`services.${name} must be a table`);
+  knownKeys(
+    raw,
+    [
+      'name',
+      'image',
+      'dockerfile',
+      'port',
+      'dataPath',
+      'env',
+      'ports',
+      'vpn',
+      'resources',
+    ],
+    name,
+  );
   const image =
     raw.image === undefined ? undefined : str(raw.image, `${name}.image`, 255);
   const dockerfile =
@@ -200,6 +230,7 @@ function parseService(name: string, raw: unknown): StackService {
     }
     for (const [i, p] of raw.ports.entries()) {
       if (!isTable(p)) fail(`${name}.ports[${i}] must be a table`);
+      knownKeys(p, ['key', 'internalPort', 'protocol'], `${name}.ports[${i}]`);
       const key = str(p.key, `${name}.ports[${i}].key`, 32);
       if (!KEY_RE.test(key) || key === 'address') {
         fail(`${name}.ports[${i}].key is not a valid port key`);
@@ -224,6 +255,7 @@ function parseService(name: string, raw: unknown): StackService {
   let resources = DEFAULT_RESOURCES;
   if (raw.resources !== undefined) {
     if (!isTable(raw.resources)) fail(`${name}.resources must be a table`);
+    knownKeys(raw.resources, ['ram', 'cpu', 'disk'], `${name}.resources`);
     const { ram, cpu, disk } = { ...DEFAULT_RESOURCES, ...raw.resources };
     resources = {
       ram: int(ram, `${name}.resources.ram`, 128, 65536),
@@ -278,6 +310,7 @@ export function parseStackConfig(text: string): StackConfig {
     fail(`not valid TOML: ${e instanceof Error ? e.message : String(e)}`);
   }
   if (!isTable(raw)) fail('is empty');
+  knownKeys(raw, ['inputs', 'secrets', 'services']);
   if (!isTable(raw.services) || !Object.keys(raw.services).length) {
     fail('needs at least one [services.<name>] table');
   }
@@ -409,7 +442,11 @@ export function resolveInputs(
   checkInputKeys(config, provided);
   const out: Record<string, string> = {};
   for (const input of config.inputs) {
-    const value = (provided[input.key] ?? '').trim() || input.default || '';
+    const given = provided[input.key] ?? '';
+    const value =
+      given.trim() && input.type === 'password'
+        ? given
+        : given.trim() || input.default || '';
     if (!value && input.required) {
       throw usageError(
         `${input.label} is required: pass --input ${input.key}=...`,

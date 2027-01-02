@@ -375,3 +375,22 @@ test('a resources table keeps the defaults it leaves out', () => {
   );
   expect(services[0].resources).toEqual({ ram: 256, cpu: 100, disk: 5 });
 });
+
+test('unknown keys are named and passwords stay as typed', () => {
+  const stack = (rest: string) =>
+    parseStackConfig(`[services.web]\nimage = "nginx"\n${rest}`);
+  for (const [text, name] of [
+    ['data_path = "/data"', 'web: unknown key "data_path"'],
+    ['resources = { memory = 1 }', 'unknown key "memory"'],
+    ['ports = [{ key = "a", internal = 1 }]', 'unknown key "internal"'],
+  ])
+    expect(() => stack(text)).toThrow(name);
+  expect(() => parseStackConfig(`title = "x"\n${TOML}`)).toThrow('"title"');
+  const config = stack(
+    '[[inputs]]\nkey = "pw"\nlabel = "Password"\ntype = "password"\n[[inputs]]\nkey = "site"\nlabel = "Site"',
+  );
+  expect(resolveInputs(config, { pw: ' a b ', site: ' x ' })).toEqual({
+    pw: ' a b ',
+    site: 'x',
+  });
+});
