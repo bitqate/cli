@@ -59,8 +59,9 @@ export function parseDotenv(text: string): Record<string, string> {
       if (!closed) throw usageError(`Line ${lineNo}: unterminated quote`);
       continue;
     }
-    const hash = rest.search(/\s#/);
-    out[key] = (hash >= 0 ? rest.slice(0, hash) : rest).trimEnd();
+    const raw = line.slice(eq + 1);
+    const hash = raw.search(/\s#/);
+    out[key] = (hash >= 0 ? raw.slice(0, hash) : raw).trim();
   }
   return out;
 }
