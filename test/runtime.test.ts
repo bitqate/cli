@@ -1,6 +1,8 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { ApiClient } from '../src/core/client';
 import { CliError } from '../src/core/errors';
+import { commands } from '../src/registry';
+import { makeTheme } from '../src/ui/theme';
 import {
   findDeployment,
   ndjson,
@@ -209,4 +211,100 @@ describe('ApiClient.stream', () => {
     expect(err.exitCode).toBe(5);
     expect(err.message).toBe('The server has no container yet');
   });
+});
+
+const SERVER = 'aa11bb22-0000-0000-0000-000000000000';
+
+async function follow(path: string, flags: object, api: object) {
+  const printed = { out: '', err: '' };
+  const keep =
+    (to: 'out' | 'err') =>
+    (text: any): boolean => {
+      printed[to] += text;
+      return true;
+    };
+  const spies = [
+    spyOn(process.stdout, 'write').mockImplementation(keep('out') as any),
+    spyOn(process.stderr, 'write').mockImplementation(keep('err') as any),
+    spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void) => {
+      queueMicrotask(fn);
+      return 0;
+    }) as any),
+  ];
+  let error: any;
+  try {
+    await commands
+      .find((c) => c.path.join(' ') === path)!
+      .run({
+        api: () => api,
+        args: [SERVER, 'job'],
+        flags,
+        io: { yes: true, json: false, theme: makeTheme(0, true) },
+      } as any);
+  } catch (err) {
+    error = err;
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+  return { ...printed, error };
+}
+
+const server = { server: { id: SERVER, name: 'api' } };
+
+test('following logs waits out a stop, a missing container and an outage', async () => {
+  const exit = '{"event":"exit"}\n';
+  const tails: unknown[] = [];
+  const answers = [
+    () => {
+      throw new CliError('not_found', 'The server has no container yet');
+    },
+    () => new Response(exit),
+    () => new Response(exit),
+    () => {
+      throw new CliError('server', 'Could not reach the server node');
+    },
+    () => {
+      throw new CliError('network', 'Could not reach the API');
+    },
+    () =>
+      new Response(`{"t":"2026-10-25T11:00:00.1Z","line":"hello"}\n${exit}`),
+    () => {
+      throw new CliError('unauthenticated', 'Signed out');
+    },
+  ];
+  const { out, err, error } = await follow(
+    'servers logs',
+    { follow: true },
+    {
+      get: async () => server,
+      stream: async (_: unknown, query: any) => {
+        tails.push(query.tail);
+        return answers.shift()!();
+      },
+    },
+  );
+  expect(error.code).toBe('unauthenticated');
+  expect(out).toBe('hello\n');
+  expect(err.match(/stopped; waiting/g)).toHaveLength(2);
+  expect(err.match(/connection lost/g)).toHaveLength(1);
+  expect(tails).toEqual([200, 200, 200, 200, 200, 200, 5000]);
+});
+
+test('an import keeps printing after the node drops old lines', async () => {
+  const jobs = [
+    { status: 'running', lines: ['a', 'b'], droppedLines: 0 },
+    { status: 'running', lines: ['b', 'c'], droppedLines: 1 },
+    { status: 'failed', lines: ['e', 'f'], droppedLines: 4 },
+  ];
+  const { err, error } = await follow(
+    'servers db import',
+    { 'from-url': 'postgres://u:p@h/db' },
+    {
+      get: async (segs: string[]) =>
+        segs.includes('import') ? jobs.shift() : server,
+      post: async () => ({ jobId: 'job' }),
+    },
+  );
+  expect(err).toBe('a\nb\nc\n… 1 lines skipped\ne\nf\n');
+  expect(error.message).toContain('failed');
 });

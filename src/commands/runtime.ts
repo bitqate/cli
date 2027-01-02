@@ -169,43 +169,59 @@ register({
     };
     let lastT: string | null = null;
     let sinceSec = since;
-    let firstTail = tail;
+    let connected = false;
+    let stopNoted = false;
+    let failures = 0;
     for (;;) {
-      let resp: Response | null = null;
+      let pause = 2000;
       try {
-        resp = await ctx.api().stream(['servers', id, 'logs'], {
+        const resp = await ctx.api().stream(['servers', id, 'logs'], {
           follow: 1,
-          tail: firstTail,
+          tail: lastT ? 5000 : tail,
           since: sinceSec,
         });
-      } catch (err) {
-        // No container right now (stopped, mid-redeploy): wait for one.
-        if (!(err instanceof CliError) || err.exitCode !== 5) throw err;
-      }
-      if (resp?.body) {
-        for await (const obj of ndjson(resp.body)) {
+        connected = true;
+        for await (const obj of ndjson(
+          resp.body as ReadableStream<Uint8Array>,
+        )) {
+          failures = 0;
           if (typeof obj.line === 'string') {
             const entry: LogEntry = { t: obj.t ?? null, line: obj.line };
             // Reconnects resume at whole seconds; skip what was printed.
             if (lastT && entry.t && entry.t <= lastT) continue;
             if (entry.t) lastT = entry.t;
+            stopNoted = false;
             process.stdout.write(
               ctx.io.json
                 ? `${JSON.stringify(entry)}\n`
                 : `${formatEntry(entry, timestamps, theme)}\n`,
             );
           } else if (obj.event === 'exit') {
-            note(
-              `— ${name} stopped; waiting for it to start again (Ctrl-C to quit)`,
-            );
+            if (!stopNoted)
+              note(
+                `${name} stopped; waiting for it to start again (Ctrl-C to quit)`,
+              );
+            stopNoted = true;
           } else if (obj.event === 'error') {
             note(`— log stream error: ${sanitize(String(obj.message ?? ''))}`);
           }
         }
+      } catch (err) {
+        const code = err instanceof CliError ? err.code : 'network';
+        if (code !== 'not_found') {
+          const outage =
+            code === 'network' || code === 'server' || code === 'rate_limited';
+          if (!outage || !connected) throw err;
+          if (++failures === 1)
+            note('connection lost; trying again (Ctrl-C to quit)');
+          const wait = err instanceof CliError ? err.retryAfter : undefined;
+          pause = wait
+            ? Math.min(wait * 1000, 60_000)
+            : Math.min(2000 * failures, 30_000);
+        }
       }
       if (lastT) sinceSec = Math.floor(Date.parse(lastT) / 1000);
-      firstTail = lastT ? 5000 : 0;
-      await new Promise((r) => setTimeout(r, 2000));
+      await new Promise((r) => setTimeout(r, pause));
     }
   },
 });
@@ -561,8 +577,12 @@ register({
         .api()
         .get(['servers', id, 'database', 'import', jobId]);
       const lines: string[] = data?.lines ?? [];
-      for (const l of lines.slice(offset)) process.stderr.write(`${l}\n`);
-      offset = lines.length;
+      const dropped = Number(data?.droppedLines) || 0;
+      if (dropped > offset)
+        process.stderr.write(`… ${dropped - offset} lines skipped\n`);
+      for (const l of lines.slice(Math.max(0, offset - dropped)))
+        process.stderr.write(`${l}\n`);
+      offset = dropped + lines.length;
       if (data?.status !== 'running') {
         importStatus(data);
         return { data, render: importLines };
@@ -587,6 +607,9 @@ register({
     const data = await ctx
       .api()
       .get(['servers', id, 'database', 'import', ctx.args[1]]);
+    if (data?.status === 'failed')
+      for (const l of (data.lines ?? []).slice(-40))
+        process.stderr.write(`${sanitize(String(l))}\n`);
     importStatus(data);
     return { data, render: importLines };
   },
