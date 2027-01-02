@@ -43,6 +43,7 @@ export interface RunContext {
 export interface CommandResult<T = any> {
   data: T;
   render?: (data: T, ui: IoContext) => Renderable;
+  exitCode?: number;
 }
 
 export interface Command {

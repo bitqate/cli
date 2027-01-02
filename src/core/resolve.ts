@@ -135,6 +135,38 @@ export async function resolveResource(
   );
 }
 
+function optionChoices(items: any[], fields: string[]): string {
+  return items
+    .map((i) =>
+      fields
+        .map((f) => i[f])
+        .filter(Boolean)
+        .join(' / '),
+    )
+    .slice(0, 12)
+    .join(', ');
+}
+
+export function matchOption(
+  items: any[],
+  ref: string,
+  fields: string[],
+  label: string,
+): any {
+  const lower = ref.toLowerCase();
+  const matches = items.filter((i) =>
+    fields.some((f) => String(i[f] ?? '').toLowerCase() === lower),
+  );
+  if (matches.length === 1) return matches[0];
+  const choices = optionChoices(items, fields);
+  throw new CliError(
+    'usage',
+    matches.length > 1
+      ? `'${ref}' matches several ${label}: ${choices}`
+      : `Unknown ${label} '${ref}'. Choices: ${choices}`,
+  );
+}
+
 export async function resolveOption(
   ctx: Pick<RunContext, 'api' | 'io'>,
   endpoint: string[],
@@ -146,21 +178,14 @@ export async function resolveOption(
   const resp = await ctx.api().get(endpoint);
   const items: any[] = Object.values(resp ?? {}).find(Array.isArray) ?? [];
   const pool = filter ? items.filter(filter) : items;
-  const choices = pool
-    .map((i) =>
-      fields
-        .map((f) => i[f])
-        .filter(Boolean)
-        .join(' / '),
-    )
-    .slice(0, 12)
-    .join(', ');
   if (ref === undefined) {
     if (!pool.length)
       throw new CliError('server', `No ${label} is available right now`);
     if (pool.length === 1) return pool[0].id;
     if (!ctx.io.interactive || ctx.io.json)
-      throw usageError(`Pass --${label.toLowerCase()}. Choices: ${choices}`);
+      throw usageError(
+        `Pass --${label.toLowerCase()}. Choices: ${optionChoices(pool, fields)}`,
+      );
     return select(
       {
         message: `Choose the ${label}`,
@@ -174,15 +199,5 @@ export async function resolveOption(
       ctx.io.theme,
     );
   }
-  const lower = ref.toLowerCase();
-  const matches = pool.filter((i) =>
-    fields.some((f) => String(i[f] ?? '').toLowerCase() === lower),
-  );
-  if (matches.length === 1) return matches[0].id;
-  throw new CliError(
-    'usage',
-    matches.length > 1
-      ? `'${ref}' matches several ${label}: ${choices}`
-      : `Unknown ${label} '${ref}'. Choices: ${choices}`,
-  );
+  return matchOption(pool, ref, fields, label).id;
 }

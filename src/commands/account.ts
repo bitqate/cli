@@ -117,7 +117,7 @@ register({
             rows: rows.map((t) => [
               t.id ?? '',
               t.type ?? '',
-              `${t.direction === 'out' ? '-' : ''}${money(t.amount ?? 0)}`,
+              `${t.direction === 'debit' || t.direction === 'out' ? '-' : ''}${money(t.amount ?? 0)}`,
               t.status ?? '',
               t.reference ?? '',
               relTime(t.created_at),

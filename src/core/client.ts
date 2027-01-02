@@ -124,6 +124,11 @@ export class ApiClient {
           retriesNet++;
           continue;
         }
+        if (method !== 'GET' && (err as Error)?.name === 'TimeoutError') {
+          throw new CliError('network', 'The request timed out', {
+            hint: 'It may still be running. Check it with: bitqate status',
+          });
+        }
         throw new CliError(
           'network',
           `Could not reach the API: ${err instanceof Error ? err.message : String(err)}`,

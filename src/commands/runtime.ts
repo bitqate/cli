@@ -510,6 +510,7 @@ register({
   },
   scope: 'servers:write',
   destructive: true,
+  confirmInside: true,
   examples: [
     'bitqate servers db import pg --from-url postgres://u:p@host:5432/db',
     'bitqate servers db import mongo --from-url-stdin --replace -y',
@@ -524,9 +525,13 @@ register({
     }
     if (!url) throw usageError('Pass --from-url <url> or --from-url-stdin');
 
-    if (ctx.flags.replace) {
-      await confirmDestroy(ctx, `${name} (replace)`);
-    }
+    await confirmDestroy(
+      ctx,
+      name,
+      ctx.flags.replace
+        ? `the data in ${name}`
+        : `any data in ${name} that the import overwrites`,
+    );
 
     const resp = await ctx.api().post(['servers', id, 'database', 'import'], {
       source: { type: 'url', url },

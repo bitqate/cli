@@ -114,11 +114,12 @@ register({
   path: ['deploy'],
   summary: 'Deploy your code, an app, a database or a game server',
   description:
-    'Run it in your project folder. The first time it asks where to deploy and remembers the answer in .bitqate.json, so next time it just ships your latest code and streams the build. A bitqate.toml in the folder deploys every service it defines together.',
+    'Run it in your project folder. The first time it asks where to deploy and remembers the answer in .bitqate.json, so next time it just ships your latest code and streams the build. A bitqate.toml in the folder deploys every service it defines together. A token for a stack (bitqate.toml or --compose) also needs the projects:write scope.',
   args: [
     {
       name: 'path',
       required: false,
+      freeText: true,
       description: 'Folder to deploy (default: the current folder)',
     },
   ],
@@ -282,6 +283,7 @@ register({
       dir === undefined &&
       !link &&
       !ctx.flags.server &&
+      !ctx.flags.dockerfile &&
       tty &&
       !useStack('.')
     ) {

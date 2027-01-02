@@ -99,7 +99,7 @@ export async function sshInto(
     io: { json: boolean; interactive: boolean; theme: any };
   },
   ref: string | undefined,
-): Promise<{ data: unknown; render?: any }> {
+): Promise<{ data: unknown; render?: any; exitCode?: number }> {
   const { id, name } = await resolveResource(
     ctx as any,
     'vms',
@@ -120,6 +120,7 @@ export async function sshInto(
   }
   const host =
     vm.ipv4 ??
+    vm.ipv6 ??
     vm.networking?.ips?.find((i: any) => i.version === 4)?.address ??
     vm.ips?.[0]?.address;
   if (!host || !isIP(host))
@@ -151,9 +152,12 @@ export async function sshInto(
             }),
           ),
         );
-        child.on('close', (c) => resolve(c ?? 0));
+        child.on('close', (c) => resolve(c ?? 1));
       }),
   );
-  process.exitCode = code;
-  return { data: { host, user, code } };
+  return {
+    data: { host, user, code },
+    render: () => ({ lines: [] }),
+    exitCode: code,
+  };
 }

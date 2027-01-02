@@ -4,6 +4,7 @@ import { confirmDestroy, waitPoll } from '../core/confirm';
 import { openUrl, portalUrl } from '../core/portal';
 import { priceMap, serverMonthly } from '../core/pricing';
 import { envFromFilesAndFlags } from '../core/validate';
+import { POWER_TIMEOUT_MS, sendPower, stillRunning } from '../core/power';
 import { resolveOption, resolveResource } from '../core/resolve';
 import { detailToLines, sanitize } from '../core/output';
 import { findGame, gameByEggUrl, GAMES } from '../data/games';
@@ -27,6 +28,7 @@ import {
 } from '../ui/format';
 import { statusText } from '../ui/theme';
 import { cpusToUnits, parseEnvPairs, positiveInt } from '../core/validate';
+import { renewalNote } from '../core/renewal';
 import { register, type RunContext } from '../registry';
 import { serverWizard } from '../wizards/server';
 import { followDeployment } from './deploy-follow';
@@ -81,6 +83,42 @@ async function waitForServerStatus(
       ),
     { endStyle: 'ok' },
   );
+}
+
+const BACKUP_WAIT_MS = 2 * 60 * 60_000;
+
+async function followBackup<T>(
+  ctx: RunContext,
+  resolved: { id: string; name: string },
+  label: string,
+  read: (resp: any) => { value: T | null; status: string },
+): Promise<T | null> {
+  return task(
+    label,
+    ctx.io.theme,
+    async (t) =>
+      waitPoll<{ found: T | null }>(
+        { name: resolved.name, kind: 'servers' },
+        async () => {
+          let resp: any;
+          try {
+            resp = await ctx.api().get(['servers', resolved.id, 'backups']);
+          } catch (err) {
+            if (!(err instanceof CliError)) throw err;
+            if (err.code === 'forbidden')
+              return { value: { found: null }, status: 'running' };
+            if (['network', 'server', 'rate_limited'].includes(err.code))
+              return { value: null, status: 'running' };
+            throw err;
+          }
+          const { value, status } = read(resp);
+          t.update(status);
+          return { value: value === null ? null : { found: value }, status };
+        },
+        { timeoutMs: BACKUP_WAIT_MS, label },
+      ),
+    { endStyle: 'ok' },
+  ).then((done) => done.found);
 }
 
 function bareHost(host: string): string {
@@ -441,7 +479,8 @@ register({
     image: {
       type: 'string',
       placeholder: 'image',
-      description: 'Container image reference',
+      description:
+        'Container image reference; with --egg-url, the image the game runs on',
     },
     'egg-url': {
       type: 'string',
@@ -525,7 +564,7 @@ register({
         `Unknown database '${ctx.flags.database}' (choose from postgres, mysql, mongo or redis)`,
       );
     const sources = [
-      ctx.flags.image,
+      ctx.flags['egg-url'] ? undefined : ctx.flags.image,
       ctx.flags.database,
       ctx.flags['egg-url'],
       ctx.flags.game,
@@ -555,7 +594,9 @@ register({
     let wizardDir: string | undefined;
     let database: DatabaseEntry | undefined =
       dbEntry ??
-      (ctx.flags.image ? databaseForImage(String(ctx.flags.image)) : undefined);
+      (ctx.flags.image && !ctx.flags['egg-url']
+        ? databaseForImage(String(ctx.flags.image))
+        : undefined);
     if (!useWizard) {
       if (sources.length !== 1)
         throw usageError(
@@ -584,12 +625,13 @@ register({
       if (dbEntry) {
         body.mode = 'image';
         body.image = dbEntry.image;
-      } else if (ctx.flags.image) {
-        body.mode = 'image';
-        body.image = ctx.flags.image;
       } else if (ctx.flags['egg-url']) {
         body.mode = 'egg';
         body.eggUrl = ctx.flags['egg-url'];
+        if (ctx.flags.image) body.image = ctx.flags.image;
+      } else if (ctx.flags.image) {
+        body.mode = 'image';
+        body.image = ctx.flags.image;
       } else if (ctx.flags.game) {
         const g = findGame(ctx.flags.game);
         if (!g)
@@ -663,6 +705,11 @@ register({
     );
     const id = resp?.id;
     if (!id) throw new CliError('server', 'Unexpected create response');
+    if (resp.auto_renew === false && body.auto_renew !== false)
+      resp.warnings = [
+        ...(resp.warnings ?? []),
+        "Auto-renew is off, because you can't spend this workspace's balance.",
+      ];
     printWarnings(ctx, resp);
     const ref = /\s/.test(name) ? `"${name}"` : name;
     const building =
@@ -812,24 +859,32 @@ for (const op of ['start', 'stop', 'restart'] as const) {
     async run(ctx) {
       const resolved = await resolveSrv(ctx);
       const pull = op === 'restart' && !!ctx.flags.pull;
-      const res = await ctx
-        .api()
-        .post(
-          ['servers', resolved.id, op],
-          pull ? { pull_image: true } : undefined,
-        );
+      const { res, pending } = await sendPower(ctx, resolved.id, op, {
+        body: pull ? { pull_image: true } : undefined,
+        timeoutMs: ctx.flags.wait
+          ? Math.min(waitTimeoutMs(ctx), POWER_TIMEOUT_MS[op])
+          : undefined,
+      });
+      if (pending && !ctx.flags.wait)
+        return {
+          data: { id: resolved.id, pending },
+          render: () => ({
+            lines: [stillRunning(op, resolved.name, resolved.id)],
+          }),
+        };
       const imageLine = (ui: Parameters<typeof checkmark>[0]) =>
         res?.image_pulled === false
           ? "This server's node can't update images yet, so it restarted on the same one."
           : res?.image_updated
             ? checkmark(ui, 'Pulled a newer image')
             : 'Already on the newest image';
-      const pullData = pull
-        ? {
-            image_pulled: res?.image_pulled === true,
-            image_updated: res?.image_updated === true,
-          }
-        : {};
+      const pullData =
+        pull && !pending
+          ? {
+              image_pulled: res?.image_pulled === true,
+              image_updated: res?.image_updated === true,
+            }
+          : {};
       if (!ctx.flags.wait)
         return {
           data: { id: resolved.id, ...pullData },
@@ -849,7 +904,7 @@ for (const op of ['start', 'stop', 'restart'] as const) {
         data: { ...server, ...pullData },
         render: (v, ui) => ({
           lines: [
-            ...(pull ? [imageLine(ui)] : []),
+            ...(pull && !pending ? [imageLine(ui)] : []),
             checkmark(
               ui,
               `${op === 'stop' ? 'Stopped' : op === 'start' ? 'Started' : 'Restarted'} ${resolved.name}`,
@@ -927,11 +982,17 @@ register({
   examples: ['bitqate servers renew api'],
   async run(ctx) {
     const { id, name } = await resolveSrv(ctx);
-    await ctx.api().post(['servers', id, 'renew']);
+    const resp = await ctx.api().post(['servers', id, 'renew']);
     return {
-      data: { id },
+      data: {
+        id,
+        ...(resp?.starting === undefined ? {} : { starting: resp.starting }),
+      },
       render: (v, ui) => ({
-        lines: [checkmark(ui, `Renewed ${name} for 30 days`)],
+        lines: [
+          checkmark(ui, `Renewed ${name} for 30 days`),
+          ...renewalNote(resp),
+        ],
       }),
     };
   },
@@ -1244,11 +1305,30 @@ register({
   examples: ['bitqate servers backups create api'],
   async run(ctx) {
     const { id, name } = await resolveSrv(ctx);
-    const resp = await ctx.api().post(['servers', id, 'backups']);
+    const resp = await ctx
+      .api()
+      .post(['servers', id, 'backups'], undefined, BACKUP_WAIT_MS);
+    let backup = resp?.backup;
+    if (backup?.status === 'pending')
+      backup =
+        (await followBackup(ctx, { id, name }, `Backing up ${name}`, (list) => {
+          const row = list?.backups?.find((b: any) => b.id === backup.id);
+          const status = row?.status ?? 'failed';
+          if (status === 'failed')
+            throw new CliError('server', row?.error || 'The backup failed');
+          return { value: status === 'pending' ? null : row, status };
+        })) ?? backup;
     return {
-      data: resp?.backup ?? { id },
+      data: backup ?? { id },
       render: (v, ui) => ({
-        lines: [checkmark(ui, `Backup started for ${name}`)],
+        lines: [
+          checkmark(
+            ui,
+            v.status === 'completed'
+              ? `Backup created for ${name}`
+              : `Backup started for ${name}`,
+          ),
+        ],
       }),
     };
   },
@@ -1269,11 +1349,39 @@ register({
   async run(ctx) {
     const { id, name } = await resolveSrv(ctx);
     await confirmDestroy(ctx, `${name} backup ${ctx.args[1]}`);
-    await ctx.api().post(['servers', id, 'backups', ctx.args[1], 'restore']);
+    const resp = await ctx
+      .api()
+      .post(
+        ['servers', id, 'backups', ctx.args[1], 'restore'],
+        undefined,
+        BACKUP_WAIT_MS,
+      );
+    const restored =
+      !resp?.pending ||
+      (await followBackup(ctx, { id, name }, `Restoring ${name}`, (list) => {
+        const restore = list?.restore;
+        const status =
+          restore?.backup_id === ctx.args[1] ? restore.status : 'unknown';
+        if (status === 'failed')
+          throw new CliError('server', restore.message || 'The restore failed');
+        if (status === 'unknown')
+          throw new CliError(
+            'server',
+            'The API lost track of the restore. It may still be running.',
+          );
+        return { value: status === 'completed' ? true : null, status };
+      })) === true;
     return {
-      data: { id, backupId: ctx.args[1], restored: true },
+      data: { id, backupId: ctx.args[1], restored },
       render: (v, ui) => ({
-        lines: [checkmark(ui, `Restoring ${name} from backup`)],
+        lines: [
+          checkmark(
+            ui,
+            v.restored
+              ? `Restored ${name} from backup`
+              : `Restoring ${name} from backup`,
+          ),
+        ],
       }),
     };
   },

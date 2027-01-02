@@ -15,6 +15,7 @@ import ignore from '@balena/dockerignore';
 import { usageError } from './errors';
 
 export const MAX_SOURCE_COMPRESSED_BYTES = 50 * 1024 * 1024;
+const GIT_MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 const DEFAULT_MAX_ENTRIES = 100_000;
 const DEFAULT_MAX_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024;
 
@@ -46,6 +47,7 @@ function git(dir: string, args: string[]): string | null {
     return execFileSync('git', ['-C', dir, ...args], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: GIT_MAX_OUTPUT_BYTES,
     });
   } catch {
     return null;
@@ -75,24 +77,26 @@ export function collectSourceFiles(dir: string): {
       '--others',
       '--exclude-standard',
     ]);
-    if (out !== null) {
-      for (const rel of out.split('\0')) {
-        if (!rel) continue;
-        const full = path.join(abs, rel);
-        let st;
-        try {
-          st = lstatSync(full);
-        } catch {
-          continue;
-        }
-        if (st.isDirectory()) {
-          skipped.push(toPosix(rel));
-          continue;
-        }
-        files.push(toPosix(rel));
+    if (out === null)
+      throw usageError(
+        `Git could not list the files in ${dir}, so nothing was uploaded.`,
+      );
+    for (const rel of out.split('\0')) {
+      if (!rel) continue;
+      const full = path.join(abs, rel);
+      let st;
+      try {
+        st = lstatSync(full);
+      } catch {
+        continue;
       }
-      return finish(abs, files, skipped, 'git');
+      if (st.isDirectory()) {
+        skipped.push(toPosix(rel));
+        continue;
+      }
+      files.push(toPosix(rel));
     }
+    return finish(abs, files, skipped, 'git');
   }
 
   const walk = (relDir: string) => {

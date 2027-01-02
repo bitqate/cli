@@ -81,6 +81,28 @@ describe('servers create', () => {
     expect(out).toContain('mc is installed (');
   });
 
+  test('a game by address can name its image', async () => {
+    const { ctx } = createCtx({
+      'egg-url': 'https://example.com/egg.json',
+      image: 'ghcr.io/example/game:1',
+    });
+    const sent: any[] = [];
+    const api = ctx.api();
+    ctx.api = () => ({
+      ...api,
+      post: async (_: string[], body: any) => {
+        sent.push(body);
+        return { id: SRV_ID };
+      },
+    });
+    await createCmd.run(ctx);
+    expect(sent[0]).toMatchObject({
+      mode: 'egg',
+      eggUrl: 'https://example.com/egg.json',
+      image: 'ghcr.io/example/game:1',
+    });
+  });
+
   test('--wait is ignored for non-egg modes', async () => {
     const { ctx, gets } = createCtx({
       image: 'nginx:latest',

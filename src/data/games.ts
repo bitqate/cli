@@ -205,10 +205,21 @@ export const GAMES: GameEntry[] = [
 export const gameByEggUrl = (url: string): GameEntry | undefined =>
   GAMES.find((g) => g.eggUrl === url);
 
+const NOT_OFFERED = new Set([
+  'Valheim',
+  'Rust',
+  'ARK: Survival Evolved',
+  'Project Zomboid',
+  'Counter-Strike 2',
+  "Garry's Mod",
+]);
+
+export const OFFERED_GAMES = GAMES.filter((g) => !NOT_OFFERED.has(g.name));
+
 export function findGame(name: string): GameEntry | undefined {
   const n = name.toLowerCase();
   return (
-    GAMES.find((g) => g.name.toLowerCase() === n) ??
-    GAMES.find((g) => g.name.toLowerCase().includes(n))
+    OFFERED_GAMES.find((g) => g.name.toLowerCase() === n) ??
+    OFFERED_GAMES.find((g) => g.name.toLowerCase().includes(n))
   );
 }

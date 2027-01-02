@@ -129,10 +129,17 @@ describe('inputs and rendering', () => {
   });
 });
 
-function fakeCtx(calls: string[], opts: { failSecond?: boolean } = {}) {
+function fakeCtx(
+  calls: string[],
+  opts: { failSecond?: boolean; gone?: string[]; unread?: boolean } = {},
+) {
   let serverN = 0;
   const api = {
     async get(p: string[]) {
+      if (p[0] === 'servers' && opts.unread)
+        throw new CliError('forbidden', 'Token is missing a scope');
+      if (p[0] === 'servers' && opts.gone?.includes(p[1]))
+        throw new CliError('not_found', 'Server not found');
       calls.push(`GET ${p.join('/')}`);
       if (p[0] === 'prices') return { prices: [] };
       if (p[0] === 'daemons')
@@ -252,12 +259,76 @@ describe('runStack', () => {
     });
   });
 
+  test('a deleted service fails the next run before anything is uploaded', async () => {
+    const dir = stackDir();
+    await runStack(fakeCtx([]), dir);
+    const calls: string[] = [];
+    const again = runStack(fakeCtx(calls, { gone: ['s1'] }), dir);
+    await expect(again).rejects.toMatchObject({ code: 'not_found' });
+    await expect(again).rejects.toThrow(/no longer exist: shop-db$/);
+    expect(calls.filter((c) => c.startsWith('UPLOAD'))).toEqual([]);
+  });
+
+  test('a token without read access can still ship a new version', async () => {
+    const dir = stackDir();
+    await runStack(fakeCtx([]), dir);
+    const calls: string[] = [];
+    await runStack(fakeCtx(calls, { unread: true }), dir);
+    expect(calls).toContain('UPLOAD servers/s2/deploy/upload');
+  });
+
+  test('a start without an answer in time does not fail the deploy', async () => {
+    const dir = stackDir();
+    const ctx = fakeCtx([]);
+    const api = ctx.api();
+    const post = api.post;
+    api.post = async (p: string[], b?: any) => {
+      if (p[2] === 'start')
+        throw new CliError('network', 'The request timed out');
+      return post(p, b);
+    };
+    const r = await runStack(ctx, dir);
+    expect(r.data.services).toHaveLength(2);
+  });
+
+  test('a built service without a port is announced with the one it exposes', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stack-'));
+    fs.writeFileSync(
+      path.join(dir, 'bitqate.toml'),
+      `[services.api]
+dockerfile = "Dockerfile"
+
+[services.web]
+image = "nginx:1"
+port = 80
+
+[services.web.env]
+API = "{{services.api.host}}:{{services.api.port}}"
+`,
+    );
+    const api = async (dockerfile: string) => {
+      fs.writeFileSync(path.join(dir, 'Dockerfile'), dockerfile);
+      fs.rmSync(path.join(dir, '.bitqate.json'), { force: true });
+      const calls: string[] = [];
+      const ctx = fakeCtx(calls);
+      ctx.flags.input = [];
+      await runStack(ctx, dir);
+      const web = calls.find((c) => c.includes('"name":"shop-web"'))!;
+      return JSON.parse(web.slice('POST servers '.length)).variables.API;
+    };
+    expect(await api('FROM node\nEXPOSE 3000\n')).toBe(
+      'shop-api.internal:3000',
+    );
+    expect(await api('FROM node\n')).toBe('shop-api.internal:8000');
+  });
+
   test('a second run re-uploads only the built services', async () => {
     const dir = stackDir();
     await runStack(fakeCtx([]), dir);
     const calls: string[] = [];
     const r = await runStack(fakeCtx(calls), dir);
     expect(r.data.reUpload).toBe(true);
+    expect(r.data.services[0]).toContain('unchanged');
     expect(calls.filter((c) => c.startsWith('POST servers {'))).toHaveLength(0);
     expect(calls.filter((c) => c.startsWith('UPLOAD'))).toEqual([
       'UPLOAD servers/s2/deploy/upload',

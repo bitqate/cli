@@ -121,6 +121,10 @@ and `bitqate schema` lists all of them for agents).
 | `servers:power` | `servers start/stop/restart`, `restart`, `servers command`, `servers schedules run` | |
 | `servers:write` | `deploy`, `env list/set/unset/pull`, `servers create/renew/auto-renew/rename/resize/ports/startup/deploy`, `servers backups create/keep/release`, `servers schedules create/enable/disable/delete` (power and command steps also need `servers:power`), `servers deployments redeploy/rollback`, `servers health set/clear`, `servers app set`, `servers db import` (destructive), `servers network enable/disable`, `servers public-access enable/disable` | **can charge your balance** |
 | `servers:delete` | `servers delete/reinstall`, `servers backups restore/delete` | **destroys data** |
+| `projects:read` | none yet; `GET /v1/projects` in the API | read-only |
+| `projects:write` | `deploy` with a `bitqate.toml` or `--compose`, together with `servers:read` and `servers:write` | |
+| `webhooks:read` | none yet; `GET /v1/webhooks` in the API | read-only |
+| `webhooks:write` | none yet; creating, changing, testing and deleting webhooks in the API | |
 | any valid token | `prices`, `vms nodes`, `vms os`, `servers regions`, `auth status`, `open`, `status`, `ls` | `status` and `ls` show what the token's read scopes allow |
 
 Deliberately absent from API tokens: changing passwords, console tickets,

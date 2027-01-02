@@ -123,3 +123,22 @@ describe('resolveDeployDockerfile', () => {
     fs.rmSync(d, { recursive: true, force: true });
   });
 });
+
+test('a file list above 1 MB still follows the git rules', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bq-large-'));
+  try {
+    execFileSync('git', ['init', '-q', '.'], { cwd: d });
+    fs.writeFileSync(path.join(d, '.gitignore'), '.env\n');
+    fs.writeFileSync(path.join(d, '.env'), 'A=1');
+    const sub = path.join('a'.repeat(200), 'b'.repeat(200));
+    fs.mkdirSync(path.join(d, sub), { recursive: true });
+    for (let i = 0; i < 2000; i++)
+      fs.writeFileSync(path.join(d, sub, `${'c'.repeat(180)}${i}`), '');
+    const { files, mode } = collectSourceFiles(d);
+    expect(mode).toBe('git');
+    expect(files).toHaveLength(2001);
+    expect(files).not.toContain('.env');
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+});

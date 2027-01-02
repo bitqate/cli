@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { CliError, usageError } from '../core/errors';
+import { matchOption } from '../core/resolve';
 import { vmMonthly } from '../core/pricing';
 import { priceMap } from '../core/pricing';
 import { task } from '../ui/spinner';
@@ -11,6 +12,7 @@ import { positiveInt, validateSshPublicKey } from '../core/validate';
 import type { RunContext } from '../registry';
 import {
   answered,
+  billing,
   confirmCreate,
   loadForWizard,
   pickWorkspace,
@@ -63,7 +65,14 @@ export async function vmWizard(ctx: RunContext): Promise<any> {
   const osList: any[] = results.oss?.operating_systems ?? [];
   const prices = priceMap(results.prices?.prices);
 
-  let node = ctx.flags.node;
+  let node = ctx.flags.node
+    ? matchOption(
+        nodeList,
+        String(ctx.flags.node),
+        ['id', 'nickname', 'name'],
+        'node',
+      ).id
+    : undefined;
   if (!node) {
     if (nodeList.length === 1) {
       node = nodeList[0].id;
@@ -83,9 +92,11 @@ export async function vmWizard(ctx: RunContext): Promise<any> {
   }
   const nodeObj = nodeList.find((n: any) => n.id === node);
 
-  let os = ctx.flags.os;
+  const avail = osList.filter((o: any) => (o.node_ids ?? []).includes(node));
+  let os = ctx.flags.os
+    ? matchOption(avail, String(ctx.flags.os), ['id', 'name'], 'OS').id
+    : undefined;
   if (!os) {
-    const avail = osList.filter((o: any) => (o.node_ids ?? []).includes(node));
     os = await select(
       {
         message: 'Operating system',
@@ -131,7 +142,7 @@ export async function vmWizard(ctx: RunContext): Promise<any> {
       theme,
     );
     if (!picked.cpu) {
-      cpus = Number(
+      cpus ??= Number(
         await text(
           {
             message: 'CPU cores',
@@ -142,7 +153,7 @@ export async function vmWizard(ctx: RunContext): Promise<any> {
           theme,
         ),
       );
-      memMb =
+      memMb ??=
         Number(
           await text(
             {
@@ -154,7 +165,7 @@ export async function vmWizard(ctx: RunContext): Promise<any> {
             theme,
           ),
         ) * 1024;
-      diskGb = Number(
+      diskGb ??= Number(
         await text(
           {
             message: 'Disk (GB)',
@@ -166,9 +177,9 @@ export async function vmWizard(ctx: RunContext): Promise<any> {
         ),
       );
     } else {
-      cpus = picked.cpu;
-      memMb = picked.mem;
-      diskGb = picked.disk;
+      cpus ??= picked.cpu;
+      memMb ??= picked.mem;
+      diskGb ??= picked.disk;
     }
   }
 
@@ -237,6 +248,13 @@ export async function vmWizard(ctx: RunContext): Promise<any> {
   }
 
   const teamId = await pickWorkspace(ctx.flags.workspace, workspaces, theme);
+  const bill = billing(teamId, workspaces, account);
+  if (teamId && bill.personal)
+    throw new CliError(
+      'forbidden',
+      "You can't spend this workspace's balance, so you can't create a VPS in it.",
+      { hint: 'Ask an owner of the workspace to allow it' },
+    );
 
   const monthly = vmMonthly(
     { memory_mb: memMb!, cpus: cpus!, disk_gb: diskGb!, ipv4 },
@@ -250,15 +268,10 @@ export async function vmWizard(ctx: RunContext): Promise<any> {
       ['Size', `${cpus} vCPU · ${memory(memMb!)} RAM · ${diskGb} GB disk`],
       ['Network', ipv4 ? 'Public IPv4' : 'IPv6 only'],
       ['SSH key', sshKey ? sshLabel : 'root password'],
-      [
-        'Billed to',
-        teamId
-          ? (workspaces.find((w: any) => w.id === teamId)?.name ?? teamId)
-          : 'Personal account',
-      ],
+      ['Billed to', bill.label],
     ],
     monthly,
-    account?.balance ?? null,
+    bill.balance,
   );
 
   await confirmCreate(

@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { commands } from '../src/registry';
 import { sshInto } from '../src/commands/tools';
 import { makeTheme } from '../src/ui/theme';
@@ -133,6 +136,29 @@ describe('vms ssh', () => {
     expect(err.message).toContain('is being reinstalled');
   });
 
+  test('passes the exit code on and prints nothing of its own', async () => {
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'bq-ssh-'));
+    fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\nexit 7\n', {
+      mode: 0o755,
+    });
+    const before = process.env.PATH;
+    process.env.PATH = `${bin}:${before}`;
+    try {
+      const vm = {
+        id: VM_ID,
+        name: 'web-1',
+        status: 'running',
+        ipv4: '203.0.113.10',
+      };
+      const result = await sshInto(sshCtx(vm, false), VM_ID);
+      expect(result.exitCode).toBe(7);
+      expect(result.render()).toEqual({ lines: [] });
+    } finally {
+      process.env.PATH = before;
+      fs.rmSync(bin, { recursive: true, force: true });
+    }
+  });
+
   test('returns the SSH target in JSON mode when running', async () => {
     const vm = {
       id: VM_ID,
@@ -260,4 +286,131 @@ describe('vms snapshots and clone', () => {
     const bad = ctxFor([VM_ID], { name: 'web 2' });
     await expect(cmd('vms clone').run(bad.ctx)).rejects.toThrow('hyphens');
   });
+});
+
+describe('work on a VPS that takes a while', () => {
+  const cmd = (path: string) =>
+    commands.find((c) => c.path.join(' ') === path)!;
+  const run = async (path: string, answer: any, vms: any[], lists: any[]) => {
+    const waits: number[] = [];
+    const result = await cmd(path).run({
+      api: () => ({
+        get: async (segs: string[]) => {
+          if (segs[0] === 'operating-systems')
+            return { operating_systems: [{ id: 'os', name: 'Debian 12' }] };
+          if (segs[2] === 'backups') return lists.shift();
+          return { vm: vms.length > 1 ? vms.shift() : vms[0] };
+        },
+        post: async (_: string[], __: unknown, timeout: number) => {
+          waits.push(timeout);
+          return answer;
+        },
+      }),
+      args: [VM_ID, 'token'],
+      flags: { os: 'os' },
+      io: { json: true, yes: true, interactive: false, theme },
+    } as any);
+    expect(waits[0]).toBeGreaterThan(120_000);
+    return result.data as any;
+  };
+  const web = (status: string, last_failure: any = null) => ({
+    id: VM_ID,
+    name: 'web',
+    status,
+    last_failure,
+  });
+  const started = { success: true, running: true, message: 'started' };
+
+  test('is followed until it is done', async () => {
+    const backup = await run(
+      'vms backups create',
+      started,
+      [web('running')],
+      [{ running: false }],
+    );
+    expect(backup.message).toBe('Backup created');
+    const restore = await run(
+      'vms backups restore',
+      started,
+      [web('running')],
+      [],
+    );
+    expect(restore.message).toBe('Backup restored');
+    await run('vms reinstall', started, [web('stopped')], []);
+  });
+
+  test('ends with the failure the API reports', async () => {
+    const failed = web('running', { action: 'backup', message: 'Too full' });
+    expect(
+      run('vms backups create', started, [failed], [{ running: false }]),
+    ).rejects.toThrow('Too full');
+    expect(run('vms reinstall', started, [web('error')], [])).rejects.toThrow(
+      'error',
+    );
+  });
+
+  test('a failed start ends the wait', async () => {
+    const ctx = {
+      api: () => ({
+        get: async () => ({
+          vm: web('stopped', { action: 'starting', message: 'No memory' }),
+        }),
+        post: async () => ({}),
+      }),
+      args: [VM_ID],
+      flags: { wait: true },
+      io: { json: true, interactive: false, theme },
+    } as any;
+    expect(cmd('vms start').run(ctx)).rejects.toThrow('No memory');
+  });
+});
+
+test('backups list shows the id to restore with and a readable size', async () => {
+  const list = commands.find((c) => c.path.join(' ') === 'vms backups list')!;
+  const ctx = {
+    api: () => ({
+      get: async () => ({
+        backups: [{ id: 'dG9rZW4', name: 'a.vma.zst', ctime: 1, size: 2048 }],
+      }),
+    }),
+    args: [VM_ID],
+    flags: {},
+    io: { json: false, interactive: false, theme },
+  } as any;
+  const result = await list.run(ctx);
+  const [row] = (result.render!(result.data, ctx.io) as any).table.rows;
+  expect(row.slice(0, 3)).toEqual(['dG9rZW4', 'a.vma.zst', '2.0 KB']);
+});
+
+test('get shows the system, the IPv6 block and auto-renew as they are', async () => {
+  const fieldsOf = async (vm: any) => {
+    const ctx = {
+      api: () => ({ get: async () => ({ vm }) }),
+      args: [VM_ID],
+      flags: {},
+      io: { json: false, interactive: false, theme },
+    } as any;
+    const result = await getCmd.run(ctx);
+    return new Map<string, string>(
+      (result.render!(result.data, ctx.io) as any).detail.fields,
+    );
+  };
+  const vm = {
+    id: VM_ID,
+    status: 'running',
+    os: { id: 'os', name: 'Debian 12' },
+    ipv6_addresses: [{ address: '2001:db8::', cidr: '48' }],
+    expires_at: 1,
+  };
+  const shown = await fieldsOf({ ...vm, auto_renew: true });
+  expect(shown.get('OS')).toBe('Debian 12');
+  expect(shown.get('IPv6')).toBe('2001:db8::/48');
+  expect(shown.get('Renews')).toContain('auto-renew on');
+  expect((await fieldsOf(vm)).get('Renews')).not.toContain('auto-renew');
+});
+
+test('ssh reaches an IPv6-only VPS', async () => {
+  const vm = { id: VM_ID, status: 'running', ipv4: null, ipv6: '2001:db8::1' };
+  const result = await sshInto(sshCtx(vm, true), VM_ID);
+  expect((result.data as any).host).toBe('2001:db8::1');
 });

@@ -118,6 +118,47 @@ describe('compose', () => {
     );
     expect(interpolate('${MISSING-d}', env)).toBe('d');
   });
+  test('interpolation operators', () => {
+    const env = { A: 'x', EMPTY: '' };
+    expect(interpolate('${EMPTY:-d}|${EMPTY-d}|${A:+y}|${NO:+y}', env)).toBe(
+      'd||y|',
+    );
+    expect(interpolate('${NO:-${A:-z}}', env)).toBe('x');
+    expect(interpolate('${A:?no}', env)).toBe('x');
+    expect(() => interpolate('${NO:?need it}', env)).toThrow(/NO: need it/);
+  });
+  test('planCompose: variables, command lists and bytes', () => {
+    const plan = planCompose(
+      {
+        services: {
+          db: { image: 'postgres:${BQ_TEST_TAG:-16}' },
+          web: {
+            image: 'node:24',
+            command: ['sh', '-c', "echo it's"],
+            ports: ['${BQ_TEST_PORT:-3000}:3000', '127.0.0.1::4000/udp'],
+            environment: { K: '$$x' },
+            deploy: { resources: { limits: { memory: 1073741824 } } },
+          },
+          worker: {
+            build: '.',
+            command: 'npm run worker',
+            ports: ['3000-3005:3000-3005'],
+          },
+        },
+      },
+      { dir: os.tmpdir() },
+    );
+    const of = (n: string) => plan.services.find((s) => s.name === n)!;
+    expect(of('db').image).toBe('postgres:16');
+    expect(of('db').kind).toBe('database');
+    expect(of('web').internalPort).toBe(3000);
+    expect(of('web').extraPorts).toEqual([{ port: 4000, protocol: 'udp' }]);
+    expect(of('web').command).toBe("sh -c 'echo it'\\''s'");
+    expect(of('web').env.K).toBe('$x');
+    expect(of('web').memoryMb).toBe(1024);
+    expect(of('worker').command).toBe('npm run worker');
+    expect(of('worker').warnings.join()).toContain('3000-3005:3000-3005');
+  });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cmp-'));
   fs.writeFileSync(path.join(dir, '.env'), 'COMPOSE_TEST_TAG=8\n');
   test('planCompose: kinds, ports, sizes, hostnames, mounts', () => {

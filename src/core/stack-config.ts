@@ -478,3 +478,33 @@ export function stackHostname(stack: string, service: string): string {
     .replace(/-+$/, '');
   return `${base || 'app'}-${service}`;
 }
+
+const DEFAULT_BUILD_PORT = 8000;
+
+export function dockerfilePort(dockerfile: string): number {
+  const [stage = ''] = dockerfile
+    .replace(/\\\r?\n/g, ' ')
+    .split(/^\s*FROM\s.*$/im)
+    .slice(-1);
+  const ports = new Set(
+    stage
+      .split(/\r?\n/)
+      .flatMap(
+        (line) => /^\s*EXPOSE\s+(.+)$/i.exec(line)?.[1].split(/\s+/) ?? [],
+      )
+      .map((port) => Number(/^(\d{1,5})(?:\/tcp)?$/i.exec(port)?.[1]))
+      .filter((port) => port > 0 && port < 65536),
+  );
+  return ports.size === 1 ? [...ports][0] : DEFAULT_BUILD_PORT;
+}
+
+export function asksForPort(config: StackConfig, service: string): boolean {
+  return config.services.some((s) =>
+    Object.values(s.env).some((value) =>
+      placeholders(value).some(
+        (p) =>
+          p.kind === 'services' && p.name === service && p.field === 'port',
+      ),
+    ),
+  );
+}

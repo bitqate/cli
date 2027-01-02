@@ -4,8 +4,13 @@ import { parse as parseYaml } from 'yaml';
 import type { RunContext } from '../registry';
 import { CliError as BQError, CliError, usageError } from '../core/errors';
 import { planCompose, rewriteDbPorts } from '../core/compose';
-import type { PlannedService, ComposePlan } from '../core/compose';
+import type {
+  ComposePlan,
+  ContainerPort,
+  PlannedService,
+} from '../core/compose';
 import { DATABASES } from '../data/images';
+import { sendPower, stillRunning } from '../core/power';
 import { resolveOption } from '../core/resolve';
 import { priceMap, serverMonthly } from '../core/pricing';
 import { confirm } from '../ui/prompts';
@@ -56,6 +61,38 @@ export function readComposeLink(dir: string): ComposeLink | null {
   }
 }
 
+export async function checkLinked(
+  ctx: RunContext,
+  link: ComposeLink,
+  services: string[],
+) {
+  const linked = services.flatMap((name) => link.services[name] ?? []);
+  const found = await Promise.all(
+    linked.map((server) =>
+      ctx
+        .api()
+        .get(['servers', server.id])
+        .then(
+          () => true,
+          (err) => {
+            if (err instanceof CliError && err.code === 'forbidden')
+              return true;
+            if (err instanceof CliError && err.code === 'not_found')
+              return false;
+            throw err;
+          },
+        ),
+    ),
+  );
+  const missing = linked.filter((_, i) => !found[i]).map((s) => s.name);
+  if (missing.length)
+    throw new CliError(
+      'not_found',
+      `These linked deployments no longer exist: ${missing.join(', ')}`,
+      { hint: 'Remove .bitqate.json to deploy everything again' },
+    );
+}
+
 export function writeComposeLink(dir: string, link: ComposeLink) {
   fs.writeFileSync(
     path.join(dir, '.bitqate.json'),
@@ -73,7 +110,7 @@ export function databaseImage(s: PlannedService): string {
 export function serviceBody(
   s: PlannedService,
   opts: { region: string; teamId?: string },
-): { body: Record<string, unknown>; extraPorts: number[] } {
+): { body: Record<string, unknown>; extraPorts: ContainerPort[] } {
   const body: Record<string, unknown> = {
     name: s.name,
     daemonId: opts.region,
@@ -89,20 +126,19 @@ export function serviceBody(
       containerPath: m.target,
     }));
   }
-  const extraPorts = s.extraPorts.filter((p) => p >= 1024);
   if (s.kind === 'database') {
     body.mode = 'image';
     body.image = databaseImage(s);
   } else if (s.kind === 'image') {
     body.mode = 'image';
     body.image = s.image;
-    if (s.command) body.startup = s.command;
   } else {
     body.mode = 'git';
     if (s.appPort) body.appPort = s.appPort;
     if (s.dataPath) body.dataPath = s.dataPath;
   }
-  return { body, extraPorts };
+  if (s.command && s.kind !== 'database') body.startup = s.command;
+  return { body, extraPorts: s.extraPorts };
 }
 
 export function dryRunPlan(
@@ -172,6 +208,11 @@ export async function runCompose(
   const link = readComposeLink(dir);
 
   if (link) {
+    await checkLinked(
+      ctx,
+      link,
+      plan.services.map((s) => s.name),
+    );
     const { packageDir, uploadPackage } = await import('./servers');
     const out: string[] = [];
     for (const s of plan.services) {
@@ -200,9 +241,8 @@ export async function runCompose(
       await uploadPackage(ctx, cur.id, pkg);
       out.push(`${s.name}: re-uploaded to ${cur.name}`);
     }
-    for (const l of out) console.error(l);
     return {
-      data: { ok: true, reUpload: true },
+      data: { ok: true, reUpload: true, services: out },
       render: () => ({ lines: out }),
     };
   }
@@ -382,46 +422,68 @@ export async function runCompose(
       const id = String(r?.id ?? '');
       if (!id) throw new CliError('server', `Could not create ${s.name}`);
       created.push({ name: s.name, id });
-      for (const port of extraPorts) {
+      if (extraPorts.length) {
         try {
           await ctx.api().put(['servers', id, 'ports'], {
-            ports: [{ internalPort: port }],
+            ports: extraPorts.map(({ port, protocol }) => ({
+              internalPort: port,
+              protocol,
+            })),
           });
         } catch (e) {
           warn(
             s.name,
-            `could not add port ${port}: ${e instanceof Error ? e.message : 'failed'}`,
+            `could not open the extra ports of ${s.name} (${extraPorts.map((p) => p.port).join(', ')}): ${e instanceof Error ? e.message : 'failed'}`,
           );
         }
       }
       await joinProject(s, id);
     }
 
+    const linkOut: ComposeLink = {
+      project: { id: projectId, name: plan.name },
+      services: Object.fromEntries(
+        created.map((c) => [c.name, { id: c.id, name: c.name }]),
+      ),
+    };
+    writeComposeLink(dir, linkOut);
+
     for (const s of plan.services) {
       const c = created.find((x) => x.name === s.name);
       if (!c) continue;
       if (s.kind === 'build') {
-        const ctxDir = path.resolve(dir, s.build?.context ?? '.');
-        const { packageDir, uploadPackage } = await import('./servers');
-        const pkg = await packageDir(
-          {
-            ...ctx,
-            flags: {
-              ...ctx.flags,
-              dockerfile: s.build?.dockerfile
-                ? path.join(ctxDir, s.build.dockerfile)
-                : undefined,
+        try {
+          const ctxDir = path.resolve(dir, s.build?.context ?? '.');
+          const { packageDir, uploadPackage } = await import('./servers');
+          const pkg = await packageDir(
+            {
+              ...ctx,
+              flags: {
+                ...ctx.flags,
+                dockerfile: s.build?.dockerfile
+                  ? path.join(ctxDir, s.build.dockerfile)
+                  : undefined,
+              },
             },
-          },
-          ctxDir,
-        );
-        await uploadPackage(ctx, c.id, pkg);
+            ctxDir,
+          );
+          await uploadPackage(ctx, c.id, pkg);
+        } catch (e) {
+          warn(
+            s.name,
+            `could not upload ${s.name}: ${e instanceof Error ? e.message : 'failed'}. Run the same command again to retry`,
+          );
+        }
         continue;
       }
       try {
-        await task(`Starting ${s.name}`, ctx.io.theme, () =>
-          ctx.api().post(['servers', c.id, 'start']),
+        const { pending } = await task(`Starting ${s.name}`, ctx.io.theme, () =>
+          sendPower(ctx, c.id, 'start'),
         );
+        if (pending)
+          process.stderr.write(
+            `${sanitize(stillRunning('start', c.name, c.id))}\n`,
+          );
       } catch (e) {
         warn(
           s.name,
@@ -431,10 +493,6 @@ export async function runCompose(
     }
 
     const results: Array<Record<string, unknown>> = [];
-    const linkOut: ComposeLink = {
-      project: { id: projectId, name: plan.name },
-      services: {},
-    };
     const addresses = await Promise.all(
       plan.services.map(async (s) => {
         const c = created.find((x) => x.name === s.name);
@@ -451,7 +509,6 @@ export async function runCompose(
     for (const [i, s] of plan.services.entries()) {
       const c = created.find((x) => x.name === s.name);
       if (!c) continue;
-      linkOut.services[s.name] = { id: c.id, name: c.name };
       const address = addresses[i];
       results.push({
         name: s.name,
@@ -462,7 +519,6 @@ export async function runCompose(
         warnings: perWarnings.get(s.name) ?? [],
       });
     }
-    writeComposeLink(dir, linkOut);
 
     const failed = results.some((r) => (r.warnings as string[]).length);
     if (failed) {

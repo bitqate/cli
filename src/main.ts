@@ -359,7 +359,7 @@ export async function main(argv: string[]): Promise<number> {
     } else {
       printJson(result.data);
     }
-    return 0;
+    return result.exitCode ?? 0;
   } catch (err) {
     if (err instanceof DryRunRequest) {
       if (ioFlags.interactive) process.stderr.write('\n');

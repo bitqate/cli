@@ -6,6 +6,11 @@ import { usageError } from './errors';
 
 export type ServiceKind = 'database' | 'build' | 'image';
 
+export interface ContainerPort {
+  port: number;
+  protocol: 'tcp' | 'udp';
+}
+
 export interface PlannedService {
   name: string;
   hostname: string;
@@ -17,7 +22,7 @@ export interface PlannedService {
   appPort?: number;
   dataPath?: string;
   extraMounts: Array<{ source: string; target: string }>;
-  extraPorts: number[];
+  extraPorts: ContainerPort[];
   internalPort?: number;
   command?: string;
   memoryMb: number;
@@ -74,13 +79,58 @@ export function interpolate(
   env: Record<string, string>,
 ): string {
   return value.replace(
-    /\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)(:-|-|)([^}]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g,
-    (m, k, _op, dflt, bare) => {
+    /\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?[-?+])((?:[^{}]|\$\{[^{}]*\})*))?\}|\$([A-Za-z_][A-Za-z0-9_]*)/g,
+    (m, key, op = '', rest = '', bare) => {
       if (m === '$$') return '$';
       if (bare !== undefined) return env[bare] ?? '';
-      const v = env[k];
-      return v !== undefined && v !== '' ? v : dflt;
+      const current = env[key];
+      const present =
+        current !== undefined && (!op.startsWith(':') || current !== '');
+      if (op.endsWith('+')) return present ? interpolate(rest, env) : '';
+      if (present) return current;
+      if (op.endsWith('?'))
+        throw usageError(
+          `The compose file needs ${key}${rest ? `: ${interpolate(rest, env)}` : ''}`,
+        );
+      return interpolate(rest, env);
     },
+  );
+}
+
+function interpolateAll(value: any, env: Record<string, string>): any {
+  if (typeof value === 'string') return interpolate(value, env);
+  if (Array.isArray(value)) return value.map((v) => interpolateAll(v, env));
+  if (value && typeof value === 'object' && !(value instanceof Date))
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, interpolateAll(v, env)]),
+    );
+  return value;
+}
+
+function commandLine(
+  name: string,
+  command: unknown,
+  warnings: string[],
+): string | undefined {
+  const line = joinCommand(command);
+  if (!line?.trim().startsWith('-')) return line;
+  warnings.push(
+    `Service "${name}": "command" only has options for the image's entrypoint and is not used. Write the whole command instead`,
+  );
+  return undefined;
+}
+
+function joinCommand(command: unknown): string | undefined {
+  if (!Array.isArray(command)) return command ? String(command) : undefined;
+  return (
+    command
+      .map(String)
+      .map((word) =>
+        /^[\w@%+=:,./-]+$/.test(word)
+          ? word
+          : `'${word.replaceAll("'", "'\\''")}'`,
+      )
+      .join(' ') || undefined
   );
 }
 
@@ -98,36 +148,51 @@ function envOf(
   }
   const e = svc.environment;
   if (e && typeof e === 'object' && !Array.isArray(e)) {
-    for (const [k, v] of Object.entries(e))
-      out[k] = interpolate(String(v ?? ''), env);
+    for (const [k, v] of Object.entries(e)) out[k] = String(v ?? '');
   } else if (Array.isArray(e)) {
     for (const item of e) {
       const s = String(item);
       const i = s.indexOf('=');
-      if (i > 0) out[s.slice(0, i)] = interpolate(s.slice(i + 1), env);
+      if (i > 0) out[s.slice(0, i)] = s.slice(i + 1);
       else if (env[s] !== undefined) out[s] = env[s];
     }
   }
   return out;
 }
 
-function containerPorts(svc: any): number[] {
-  const out: number[] = [];
+function containerPorts(svc: any): {
+  ports: ContainerPort[];
+  unread: string[];
+} {
+  const ports: ContainerPort[] = [];
+  const unread: string[] = [];
+  const add = (port: number, protocol?: string) => {
+    const entry: ContainerPort = {
+      port,
+      protocol: protocol?.toLowerCase() === 'udp' ? 'udp' : 'tcp',
+    };
+    if (!ports.some((p) => p.port === port && p.protocol === entry.protocol))
+      ports.push(entry);
+  };
   for (const p of svc.ports ?? []) {
     if (typeof p === 'object' && p !== null) {
       const t = Number(p.target ?? p.published);
-      if (t) out.push(t);
+      if (t) add(t, p.protocol);
       continue;
     }
-    const s = String(p);
-    const m = /^(?:[\d.]+:)?(\d+)(?::(\d+))?(?:\/\w+)?$/.exec(s);
-    if (m) out.push(Number(m[2] ?? m[1]));
+    const m =
+      /^(?:(?:[\d.]+|\[[\da-f:.]+\]):)?(?:\d*(?:-\d+)?:)?(\d+)(?:\/(\w+))?$/i.exec(
+        String(p),
+      );
+    if (m) add(Number(m[1]), m[2]);
+    else unread.push(String(p));
   }
   for (const e of svc.expose ?? []) {
-    const n = Number(String(e).split('/')[0]);
-    if (n) out.push(n);
+    const [port, protocol] = String(e).split('/');
+    if (Number(port)) add(Number(port), protocol);
+    else unread.push(String(e));
   }
-  return out;
+  return { ports, unread };
 }
 
 const KNOWN = new Set([
@@ -153,7 +218,7 @@ function roundCpu(c: number): number {
 }
 
 export function planCompose(
-  doc: any,
+  rawDoc: any,
   opts: {
     dir: string;
     env?: Record<string, string>;
@@ -163,14 +228,18 @@ export function planCompose(
   },
 ): ComposePlan {
   if (
-    !doc ||
-    typeof doc !== 'object' ||
-    !doc.services ||
-    typeof doc.services !== 'object'
+    !rawDoc ||
+    typeof rawDoc !== 'object' ||
+    !rawDoc.services ||
+    typeof rawDoc.services !== 'object'
   ) {
     throw usageError('No services found in the compose file');
   }
   const env = { ...loadComposeEnv(opts.dir), ...(opts.env ?? {}) };
+  const doc = {
+    name: interpolateAll(rawDoc.name, env),
+    services: interpolateAll(rawDoc.services, env),
+  };
   const warnings: string[] = [];
   const services: PlannedService[] = [];
   const usedHostnames = new Set<string>();
@@ -193,7 +262,20 @@ export function planCompose(
       .toLowerCase();
     const engine = DB_IMAGES[repo];
     const serviceEnv = envOf(svc, opts.dir, env);
-    const ports = containerPorts(svc);
+    const { ports, unread } = containerPorts(svc);
+    if (unread.length)
+      w.push(
+        `Service "${name}": ports ${unread.join(', ')} could not be read and are not opened`,
+      );
+    const firstPort = ports[0]?.port;
+    const extraPorts = ports
+      .slice(1)
+      .filter((p) => p.port >= 1024 && p.port !== firstPort);
+    const lowPorts = ports.slice(1).filter((p) => p.port < 1024);
+    if (lowPorts.length)
+      w.push(
+        `Service "${name}": extra ports below 1024 are not opened (${lowPorts.map((p) => p.port).join(', ')})`,
+      );
     const lim = svc.deploy?.resources?.limits ?? {};
     const memoryMb =
       opts.memoryMb ?? (lim.memory ? roundMemory(parseMem(lim.memory)) : 512);
@@ -206,6 +288,10 @@ export function planCompose(
     );
 
     if (engine) {
+      if (svc.command)
+        w.push(
+          `Service "${name}": "command" is not used for a managed database`,
+        );
       if (engine === 'mongo' && 'MONGO_INITDB_ROOT_USERNAME' in serviceEnv) {
         w.push(
           'The MongoDB root user is always "root" on BitQate — MONGO_INITDB_ROOT_USERNAME is ignored; connect as "root" with the password',
@@ -218,9 +304,9 @@ export function planCompose(
         engine,
         image: svc.image,
         env: serviceEnv,
-        appPort: ports[0],
+        appPort: firstPort,
         extraMounts: mounts,
-        extraPorts: ports.slice(1).filter((p) => p >= 1024),
+        extraPorts,
         memoryMb,
         cpu,
         diskGb,
@@ -248,11 +334,11 @@ export function planCompose(
           dockerfile: b.dockerfile ? String(b.dockerfile) : undefined,
         },
         env: serviceEnv,
-        appPort: ports[0],
+        appPort: firstPort,
         dataPath: mounts[0]?.target || undefined,
         extraMounts: mounts.slice(1),
-        extraPorts: ports.slice(1).filter((p) => p >= 1024),
-        command: svc.command ? String(svc.command) : undefined,
+        extraPorts,
+        command: commandLine(name, svc.command, w),
         memoryMb,
         cpu,
         diskGb,
@@ -265,9 +351,9 @@ export function planCompose(
           `"${repo}" isn't a managed database image — deployed as a plain server without the database tools`,
         );
       }
-      if (ports[0] && svc.image) {
+      if (firstPort && svc.image) {
         w.push(
-          `The image's first container port ${ports[0]} maps to the assigned port; other services still reach "${hostname}" at the private port`,
+          `The image's first container port ${firstPort} maps to the assigned port; other services still reach "${hostname}" at the private port`,
         );
       }
       services.push({
@@ -276,10 +362,10 @@ export function planCompose(
         kind: 'image',
         image,
         env: serviceEnv,
-        internalPort: ports[0],
-        extraPorts: ports.slice(1).filter((p) => p >= 1024),
+        internalPort: firstPort,
+        extraPorts,
         extraMounts: mounts,
-        command: svc.command ? String(svc.command) : undefined,
+        command: commandLine(name, svc.command, w),
         memoryMb,
         cpu,
         diskGb,
@@ -382,6 +468,8 @@ function parseMem(v: unknown): number {
   const m = /^([\d.]+)\s*([kmgt]?i?b?|b)?$/.exec(s);
   const n = parseFloat(m?.[1] ?? '0');
   const unit = m?.[2] ?? '';
+  if (unit === '' || unit === 'b') return n / (1024 * 1024);
+  if (unit.startsWith('t')) return n * 1024 * 1024;
   if (unit.startsWith('g')) return n * 1024;
   if (unit.startsWith('k')) return n / 1024;
   return n;

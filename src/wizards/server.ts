@@ -3,7 +3,12 @@ import path from 'node:path';
 import { CliError, usageError } from '../core/errors';
 import { publicRequest } from '../core/client';
 import { priceMap, serverMonthly } from '../core/pricing';
-import { findGame, gameByEggUrl, GAMES, type GameEntry } from '../data/games';
+import {
+  findGame,
+  gameByEggUrl,
+  OFFERED_GAMES,
+  type GameEntry,
+} from '../data/games';
 import {
   DATABASES,
   findDatabase,
@@ -15,11 +20,17 @@ import { rootFiles } from '../core/dockerfile';
 import { task } from '../ui/spinner';
 import { confirm, select, text } from '../ui/prompts';
 import { memory, moneyMo } from '../ui/format';
-import { cpusToUnits, parseEnvPairs, positiveInt } from '../core/validate';
+import {
+  cpusToUnits,
+  envFromFilesAndFlags,
+  parseEnvPairs,
+  positiveInt,
+} from '../core/validate';
 import type { RunContext } from '../registry';
 import type { Theme } from '../ui/theme';
 import {
   answered,
+  billing,
   confirmCreate,
   loadForWizard,
   pickWorkspace,
@@ -268,7 +279,7 @@ async function pickGame(theme: Theme): Promise<PickedSource> {
     {
       message: 'Which game?',
       label: 'Game',
-      options: GAMES.map((g) => ({
+      options: OFFERED_GAMES.map((g) => ({
         label: g.name,
         value: g,
         hint: g.category,
@@ -395,7 +406,7 @@ export async function pickSource(
     {
       label: 'Game server',
       value: 'game',
-      hint: 'Minecraft, Rust, ARK, Valheim…',
+      hint: 'Minecraft, Terraria',
     },
     {
       label: 'Any Docker image',
@@ -653,8 +664,11 @@ export async function serverWizard(
     ...(source.game?.variables ?? {}),
     ...(source.env ?? {}),
   };
-  if (ctx.flags.env?.length)
-    Object.assign(variables, parseEnvPairs(ctx.flags.env));
+  if (ctx.flags.env?.length || ctx.flags['env-file']?.length)
+    Object.assign(
+      variables,
+      envFromFilesAndFlags(ctx.flags['env-file'], ctx.flags.env),
+    );
   else if (source.mode !== 'git' && !source.database && !source.game)
     Object.assign(variables, await askEnv(theme));
 
@@ -674,6 +688,7 @@ export async function serverWizard(
   }
 
   const teamId = await pickWorkspace(ctx.flags.workspace, workspaces, theme);
+  const bill = billing(teamId, workspaces, account);
 
   const monthly = serverMonthly(
     { ram_mb: ram!, cpu_units: cpu!, disk_gb: disk! },
@@ -689,15 +704,10 @@ export async function serverWizard(
         'Size',
         `${(cpu! / 100).toString()} vCPU · ${memory(ram!)} RAM · ${disk} GB disk`,
       ],
-      [
-        'Billed to',
-        teamId
-          ? (workspaces.find((w: any) => w.id === teamId)?.name ?? teamId)
-          : 'Personal account',
-      ],
+      ['Billed to', bill.label],
     ],
     monthly,
-    account?.balance ?? null,
+    bill.balance,
   );
 
   await confirmCreate(

@@ -39,6 +39,20 @@ const plan = planCompose(
 );
 const svc = (n: string) => plan.services.find((s) => s.name === n)!;
 
+test('options for an entrypoint are reported instead of run as a command', () => {
+  const { services } = planCompose(
+    {
+      services: {
+        proxy: { image: 'traefik:3', command: ['--api.insecure=true'] },
+        web: { build: '.', command: ['npm', 'start'] },
+      },
+    },
+    { dir },
+  );
+  expect(services.map((s) => s.command)).toEqual([undefined, 'npm start']);
+  expect(services[0].warnings.join()).toContain('"command" only has options');
+});
+
 describe('serviceBody', () => {
   test('database keeps explicit tag, cpu in units', () => {
     const { body } = serviceBody(svc('db'), { region: 'd1' });
@@ -62,7 +76,11 @@ describe('serviceBody', () => {
 
 function fakeCtx(
   calls: string[],
-  opts: { failNet?: boolean; failSecond?: boolean } = {},
+  opts: {
+    failNet?: boolean;
+    failSecond?: boolean;
+    failUpload?: boolean;
+  } = {},
 ) {
   let serverN = 0;
   const api = {
@@ -105,6 +123,7 @@ function fakeCtx(
     },
     async upload(p: string[]) {
       calls.push(`UPLOAD ${p.join('/')}`);
+      if (opts.failUpload) throw new Error('upload broke');
       return { success: true };
     },
   };
@@ -196,5 +215,39 @@ describe('runCompose happy path', () => {
     await expect(runCompose(ctx, dir, 'compose.yaml')).rejects.toThrow(
       /Could not create/,
     );
+  });
+});
+
+describe('runCompose after the create step', () => {
+  test('a failed upload keeps the link, so a second run creates nothing', async () => {
+    fs.rmSync(path.join(dir, '.bitqate.json'), { force: true });
+    await expect(
+      runCompose(fakeCtx([], { failUpload: true }), dir, 'compose.yaml'),
+    ).rejects.toThrow(/Some steps failed/);
+    expect(Object.keys(readComposeLink(dir)!.services)).toHaveLength(3);
+    const calls: string[] = [];
+    await runCompose(fakeCtx(calls), dir, 'compose.yaml');
+    expect(calls.filter((c) => !c.startsWith('GET'))).toEqual([
+      'UPLOAD servers/s3/deploy/upload',
+    ]);
+  });
+
+  test('all extra ports go out in one request', async () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cpp-'));
+    fs.writeFileSync(
+      path.join(d, 'compose.yaml'),
+      'services:\n  web:\n    image: nginx:1\n    ports: ["8080", "9000:9000", "9001", "9002:9002/udp", "443:443"]\n    expose: ["8080"]\n',
+    );
+    const calls: string[] = [];
+    await runCompose(fakeCtx(calls), d, 'compose.yaml');
+    expect(calls.filter((c) => c.includes('/ports '))).toEqual([
+      `PUT servers/s1/ports ${JSON.stringify({
+        ports: [
+          { internalPort: 9000, protocol: 'tcp' },
+          { internalPort: 9001, protocol: 'tcp' },
+          { internalPort: 9002, protocol: 'udp' },
+        ],
+      })}`,
+    ]);
   });
 });

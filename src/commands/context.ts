@@ -7,6 +7,7 @@ import {
   linkedServers,
   writeServerLink,
 } from '../core/link';
+import { sendPower, stillRunning } from '../core/power';
 import { resolveResource } from '../core/resolve';
 import { envFromFilesAndFlags } from '../core/validate';
 import { findCommand, register, type RunContext } from '../registry';
@@ -153,7 +154,7 @@ async function overview(ctx: RunContext) {
             r.kind === 'vm' ? 'VM' : 'Server',
             statusText(ui.theme, r.status ?? ''),
             r.kind === 'vm'
-              ? (r.ipv4 ?? '')
+              ? (r.ipv4 ?? r.ipv6 ?? '')
               : r.address
                 ? `${r.address.host}:${r.address.port}`
                 : '',
@@ -219,20 +220,26 @@ async function patchEnv(
 ) {
   const { id, name } = await serverFlag(ctx);
   const resp = await ctx.api().patch(['servers', id, 'env'], body);
-  let restarted = false;
-  if (ctx.flags.restart) {
-    await ctx.api().post(['servers', id, 'restart']);
-    restarted = true;
-  }
+  const restarted = !!ctx.flags.restart;
+  const pending = restarted
+    ? (await sendPower(ctx, id, 'restart')).pending
+    : false;
   const count = (body.set ? Object.keys(body.set) : (body.unset ?? [])).length;
   return {
-    data: { id, name, variables: resp?.variables ?? {}, restarted },
+    data: {
+      id,
+      name,
+      variables: resp?.variables ?? {},
+      restarted,
+      ...(pending ? { pending } : {}),
+    },
     render: () => ({
       lines: [
         check(
           ctx,
-          `${verb} ${count} variable${count === 1 ? '' : 's'} on ${name}${restarted ? ' and restarted it' : ''}`,
+          `${verb} ${count} variable${count === 1 ? '' : 's'} on ${name}${restarted && !pending ? ' and restarted it' : ''}`,
         ),
+        ...(pending ? [stillRunning('restart', name, id)] : []),
         ...(restarted
           ? []
           : [muted(ctx, `Takes effect on restart: bitqate restart ${name}`)]),
@@ -341,6 +348,7 @@ register({
     {
       name: 'file',
       required: false,
+      freeText: true,
       description: 'Output file (default .env)',
     },
   ],

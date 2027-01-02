@@ -61,6 +61,19 @@ describe('ApiClient', () => {
     expect(hits).toHaveLength(1);
   });
 
+  test('a write without an answer in time says it may still be running', async () => {
+    behavior = () => {
+      throw new DOMException('The operation timed out.', 'TimeoutError');
+    };
+    await expect(
+      client().post(['servers', 'x', 'start']),
+    ).rejects.toMatchObject({
+      message: 'The request timed out',
+      hint: expect.stringContaining('bitqate status'),
+    });
+    expect(hits).toHaveLength(1);
+  });
+
   test('encodes path segments safely', async () => {
     behavior = () => Response.json({ success: true });
     const c = client();

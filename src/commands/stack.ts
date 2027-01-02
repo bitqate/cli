@@ -1,12 +1,16 @@
+import fs from 'fs';
 import path from 'path';
 import type { RunContext } from '../registry';
 import { CliError, usageError } from '../core/errors';
+import { sendPower, stillRunning } from '../core/power';
 import { resolveOption } from '../core/resolve';
 import { priceMap, serverMonthly } from '../core/pricing';
 import { sanitize } from '../core/output';
 import {
   STACK_CONFIG_FILE,
+  asksForPort,
   checkInputKeys,
+  dockerfilePort,
   generateSecrets,
   isDatabaseImage,
   missingInputs,
@@ -23,7 +27,12 @@ import type {
 } from '../core/stack-config';
 import { confirm, password, text } from '../ui/prompts';
 import { task } from '../ui/spinner';
-import { assignedPort, readComposeLink, writeComposeLink } from './compose';
+import {
+  assignedPort,
+  checkLinked,
+  readComposeLink,
+  writeComposeLink,
+} from './compose';
 import { PLAN_COLUMNS, printTable } from '../ui/table';
 import type { ComposeLink } from './compose';
 
@@ -117,6 +126,11 @@ async function redeploy(
   config: StackConfig,
   link: ComposeLink,
 ) {
+  await checkLinked(
+    ctx,
+    link,
+    config.services.map((s) => s.name),
+  );
   const { uploadPackage } = await import('./servers');
   const out: string[] = [];
   for (const s of config.services) {
@@ -134,9 +148,8 @@ async function redeploy(
     await uploadPackage(ctx, cur.id, await packageService(ctx, dir, s));
     out.push(`${s.name}: re-uploaded to ${cur.name}`);
   }
-  for (const l of out) process.stderr.write(`${sanitize(l)}\n`);
   return {
-    data: { ok: true, reUpload: true },
+    data: { ok: true, reUpload: true, services: out },
     render: () => ({ lines: out }),
   };
 }
@@ -225,6 +238,14 @@ export async function runStack(
         },
       }),
     };
+  }
+
+  for (const s of config.services) {
+    if (s.port || kindOf(s) !== 'image' || !asksForPort(config, s.name))
+      continue;
+    process.stderr.write(
+      `! ${sanitize(`${s.name} has no port in ${STACK_CONFIG_FILE}, so the other services get its assigned port. Set port if ${s.image} listens on its own.`)}\n`,
+    );
   }
 
   const inputs = resolveInputs(
@@ -339,7 +360,13 @@ export async function runStack(
           hostname,
         });
         entry.hostname = hostname;
-        const port = s.port ?? (await assignedPort(ctx, id));
+        const port =
+          s.port ??
+          (s.dockerfile
+            ? dockerfilePort(
+                fs.readFileSync(path.join(dir, s.dockerfile), 'utf8'),
+              )
+            : await assignedPort(ctx, id));
         if (!port) {
           throw new CliError(
             'server',
@@ -392,9 +419,13 @@ export async function runStack(
           await packageService(ctx, dir, c.service),
         );
       } else {
-        await task(`Starting ${c.name}`, ctx.io.theme, () =>
-          ctx.api().post(['servers', c.id, 'start']),
+        const { pending } = await task(`Starting ${c.name}`, ctx.io.theme, () =>
+          sendPower(ctx, c.id, 'start'),
         );
+        if (pending)
+          process.stderr.write(
+            `${sanitize(stillRunning('start', c.name, c.id))}\n`,
+          );
       }
     } catch (e) {
       warn(

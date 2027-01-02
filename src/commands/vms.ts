@@ -6,6 +6,7 @@ import { resolveOption, resolveResource } from '../core/resolve';
 import { detailToLines, sanitize } from '../core/output';
 import { task } from '../ui/spinner';
 import {
+  bytes,
   elapsedLong,
   memory,
   moneyMo,
@@ -14,12 +15,14 @@ import {
   sizeLine,
 } from '../ui/format';
 import { statusText } from '../ui/theme';
+import { renewalNote } from '../core/renewal';
 import { positiveInt, validateSshPublicKey } from '../core/validate';
 import { register, type CommandResult, type RunContext } from '../registry';
 import { vmWizard } from '../wizards/vm';
 import { sshInto, vmBusy } from './tools';
 
 const SNAPSHOT_TIMEOUT_MS = 600_000;
+const VM_WORK_TIMEOUT_MS = 40 * 60_000;
 const NAME_RE = /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
 
 const VM_OK = new Set(['active', 'running']);
@@ -53,6 +56,7 @@ async function waitForVm(
   targets: Set<string>,
   fail: Set<string>,
   label: string,
+  action?: string,
 ) {
   return task(
     `${label} ${resolved.name}`,
@@ -64,6 +68,12 @@ async function waitForVm(
           const vm = await fetchVm(ctx, resolved.id);
           const status = vm?.status ?? 'unknown';
           t.update(status);
+          if (
+            action &&
+            vm?.last_failure?.action === action &&
+            status !== action
+          )
+            throw new CliError('server', vm.last_failure.message);
           if (targets.has(status)) return { value: vm, status };
           if (fail.has(status))
             throw new CliError('server', `VM entered state '${status}'`);
@@ -73,6 +83,56 @@ async function waitForVm(
       ),
     { endStyle: 'ok' },
   );
+}
+
+async function followVmWork(
+  ctx: RunContext,
+  resolved: { id: string; name: string },
+  label: string,
+  action: 'backup' | 'restore' | 'reinstall',
+  resp: any,
+): Promise<boolean> {
+  if (!resp?.running) return true;
+  const { done } = await task(
+    label,
+    ctx.io.theme,
+    async (t) =>
+      waitPoll<{ done: boolean }>(
+        { name: resolved.name, kind: 'vms' },
+        async () => {
+          let running = false;
+          let vm: any;
+          try {
+            if (action === 'backup')
+              running = !!(await ctx.api().get(['vms', resolved.id, 'backups']))
+                ?.running;
+            vm = await fetchVm(ctx, resolved.id);
+          } catch (err) {
+            if (!(err instanceof CliError)) throw err;
+            if (err.code === 'forbidden')
+              return { value: { done: false }, status: 'running' };
+            if (['network', 'server', 'rate_limited'].includes(err.code))
+              return { value: null, status: 'running' };
+            throw err;
+          }
+          const status = vm?.status ?? 'unknown';
+          t.update(status);
+          if (running || status === 'restoring' || status === 'reinstalling')
+            return { value: null, status };
+          if (vm?.last_failure?.action === action)
+            throw new CliError('server', vm.last_failure.message);
+          if (
+            action !== 'backup' &&
+            (status === 'error' || status === 'restore_failed')
+          )
+            throw new CliError('server', `VM entered state '${status}'`);
+          return { value: { done: true }, status };
+        },
+        { timeoutMs: VM_WORK_TIMEOUT_MS, label },
+      ),
+    { endStyle: 'ok' },
+  );
+  return done;
 }
 
 function vmRow(v: any, tty: boolean) {
@@ -86,7 +146,7 @@ function vmRow(v: any, tty: boolean) {
       v.resources?.memory_mb ?? 0,
       v.resources?.disk_gb ?? 0,
     ),
-    v.ipv4 ?? '',
+    v.ipv4 ?? v.ipv6 ?? '',
     relTime(v.created_at),
   ];
 }
@@ -129,7 +189,7 @@ register({
               { title: 'ID', priority: 1 },
               { title: 'Status', priority: 8 },
               { title: 'Size', priority: 4 },
-              { title: 'IPv4', priority: 6 },
+              { title: 'Address', priority: 6 },
               { title: 'Created', priority: 2 },
             ],
             rows: tableRows.map((r) => [r[0], r[1], r[2], r[4], r[5], r[6]]),
@@ -167,18 +227,31 @@ register({
             id: v.id,
             fields: [
               ['Region', v.region?.name ?? v.pve_node_id],
-              ['OS', v.os_name ?? v.operating_system_id],
+              ['OS', v.os?.name],
               [
                 'Size',
                 `${v.resources?.cpu_cores ?? 0} vCPU · ${memory(v.resources?.memory_mb ?? 0)} RAM · ${v.resources?.disk_gb ?? 0} GB disk`,
               ],
               ['IPv4', v.ipv4],
-              ['IPv6', v.ipv6],
+              [
+                'IPv6',
+                v.ipv6_addresses?.length
+                  ? v.ipv6_addresses
+                      .map((ip: any) => `${ip.address}/${ip.cidr}`)
+                      .join(', ')
+                  : v.ipv6,
+              ],
               ['Host key', v.ssh?.host_key_fingerprint],
               ['Created', relTime(v.created_at)],
               [
                 'Renews',
-                `${relTime(v.expires_at)} · auto-renew ${v.auto_renew ? 'on' : 'off'}`,
+                [
+                  relTime(v.expires_at),
+                  v.auto_renew !== undefined &&
+                    `auto-renew ${v.auto_renew ? 'on' : 'off'}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
               ],
             ],
             hints,
@@ -448,6 +521,7 @@ for (const op of ['start', 'stop', 'restart'] as const) {
         targets,
         VM_FAIL,
         `${op[0].toUpperCase() + op.slice(1)}ing`,
+        { start: 'starting', stop: 'stopping', restart: 'restarting' }[op],
       );
       return {
         data: vm,
@@ -500,6 +574,7 @@ register({
       ...(resp?.vm ?? {}),
       charged: resp?.charged,
       newMonthlyCost: resp?.newMonthlyCost,
+      restart_needed: resp?.restart_needed,
     };
     return {
       data,
@@ -509,6 +584,9 @@ register({
             ui,
             `Resized ${name}${resp?.newMonthlyCost != null ? ` · ${moneyMo(resp.newMonthlyCost)}/mo`.replace('/mo/mo', '/mo') : ''}`,
           ),
+          ...(resp?.restart_needed
+            ? [`Restart it to use the new size: bitqate vms restart ${name}`]
+            : []),
         ],
       }),
     };
@@ -576,7 +654,10 @@ register({
     return {
       data: { id, expires_at: resp?.expires_at },
       render: (v, ui) => ({
-        lines: [checkmark(ui, `Renewed ${name} for 30 days`)],
+        lines: [
+          checkmark(ui, `Renewed ${name} for 30 days`),
+          ...renewalNote(resp),
+        ],
       }),
     };
   },
@@ -608,12 +689,31 @@ register({
       ['id', 'name'],
       'OS',
     );
-    const resp = await ctx.api().post(['vms', id, 'reinstall'], {
-      operating_system_id: os,
-    });
+    const label = `Reinstalling ${name}`;
+    const resp = await task(label, ctx.io.theme, () =>
+      ctx
+        .api()
+        .post(
+          ['vms', id, 'reinstall'],
+          { operating_system_id: os },
+          VM_WORK_TIMEOUT_MS,
+        ),
+    );
+    const done = await followVmWork(
+      ctx,
+      { id, name },
+      label,
+      'reinstall',
+      resp,
+    );
     return {
-      data: { ...(resp?.vm ?? {}), message: resp?.message },
-      render: (v, ui) => ({ lines: [checkmark(ui, `Reinstalling ${name}`)] }),
+      data: {
+        ...(resp?.vm ?? { id, operating_system_id: os }),
+        message: resp?.message,
+      },
+      render: (v, ui) => ({
+        lines: [checkmark(ui, done ? `Reinstalled ${name}` : label)],
+      }),
     };
   },
 });
@@ -662,9 +762,9 @@ register({
             { title: 'Created', priority: 4 },
           ],
           rows: rows.map((b) => [
-            b.token ?? b.volid ?? '',
+            b.id ?? '',
             b.name ?? '',
-            b.size != null ? String(b.size) : '',
+            b.size != null ? bytes(b.size) : '',
             relTime(b.created_at ?? b.ctime),
           ]),
           footer: rows.length
@@ -686,11 +786,20 @@ register({
   examples: ['bitqate vms backups create dizzy-puma'],
   async run(ctx) {
     const { id, name } = await resolveVm(ctx);
-    const resp = await ctx.api().post(['vms', id, 'backups']);
+    const label = `Backing up ${name}`;
+    const resp = await task(label, ctx.io.theme, () =>
+      ctx.api().post(['vms', id, 'backups'], undefined, VM_WORK_TIMEOUT_MS),
+    );
+    const done = await followVmWork(ctx, { id, name }, label, 'backup', resp);
     return {
-      data: { id, message: resp?.message ?? '' },
+      data: {
+        id,
+        message: resp?.running && done ? 'Backup created' : resp?.message,
+      },
       render: (v, ui) => ({
-        lines: [checkmark(ui, `Backup started for ${name}`)],
+        lines: [
+          checkmark(ui, `Backup ${done ? 'created' : 'started'} for ${name}`),
+        ],
       }),
     };
   },
@@ -711,13 +820,31 @@ register({
   async run(ctx) {
     const { id, name } = await resolveVm(ctx);
     await confirmDestroy(ctx, `${name} backup ${ctx.args[1]}`);
-    const resp = await ctx
-      .api()
-      .post(['vms', id, 'backups', ctx.args[1], 'restore']);
+    const label = `Restoring ${name}`;
+    const resp = await task(label, ctx.io.theme, () =>
+      ctx
+        .api()
+        .post(
+          ['vms', id, 'backups', ctx.args[1], 'restore'],
+          undefined,
+          VM_WORK_TIMEOUT_MS,
+        ),
+    );
+    const done = await followVmWork(ctx, { id, name }, label, 'restore', resp);
     return {
-      data: { id, message: resp?.message ?? '' },
+      data: {
+        id,
+        message: resp?.running && done ? 'Backup restored' : resp?.message,
+      },
       render: (v, ui) => ({
-        lines: [checkmark(ui, `Restoring ${name} from backup`)],
+        lines: [
+          checkmark(
+            ui,
+            done
+              ? `Restored ${name} from the backup`
+              : `Restoring ${name} from the backup`,
+          ),
+        ],
       }),
     };
   },

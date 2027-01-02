@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { bindArgs, checkPathArgs } from '../src/core/args';
 import { commands } from '../src/registry';
 import { makeTheme } from '../src/ui/theme';
+import '../src/commands/context';
+import '../src/commands/deploy';
 import '../src/commands/schedules';
 import '../src/commands/servers';
 import '../src/commands/vms';
@@ -106,6 +108,14 @@ describe('commands with a server and a target', () => {
     expect(() =>
       checkPathArgs(find('servers backups delete'), ['mc', '../x']),
     ).toThrow();
+  });
+
+  test('folders and files may hold dots and slashes', () => {
+    const find = (path: string) =>
+      commands.find((c) => c.path.join(' ') === path)!;
+    for (const folder of ['.', './api', '../api', '/srv/api'])
+      expect(() => checkPathArgs(find('deploy'), [folder])).not.toThrow();
+    expect(() => checkPathArgs(find('env pull'), ['./x.env'])).not.toThrow();
   });
 
   test('two arguments name the server first', async () => {
