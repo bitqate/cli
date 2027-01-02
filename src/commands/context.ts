@@ -308,7 +308,7 @@ register({
   },
   scope: 'servers:write',
   examples: [
-    'bitqate env set NODE_ENV=production PORT=3000',
+    'bitqate env set NODE_ENV=production LOG_LEVEL=info',
     'bitqate env set -f .env.production --restart',
     'bitqate env set -s api API_KEY=secret',
   ],
