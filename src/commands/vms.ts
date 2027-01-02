@@ -306,8 +306,16 @@ register({
   async run(ctx) {
     const resp = await ctx.api().get(['operating-systems']);
     let data: any[] = resp?.operating_systems ?? [];
-    if (ctx.flags.node)
-      data = data.filter((o) => (o.node_ids ?? []).includes(ctx.flags.node));
+    if (ctx.flags.node) {
+      const node = await resolveOption(
+        ctx,
+        ['vm-nodes'],
+        ctx.flags.node,
+        ['id', 'nickname', 'name'],
+        'node',
+      );
+      data = data.filter((o) => (o.node_ids ?? []).includes(node));
+    }
     return {
       data,
       render: (rows: any[]) => ({

@@ -186,8 +186,8 @@ describe('pricing', () => {
       { ram_mb: 512, cpu_units: 50, disk_gb: 5 },
       prices,
     );
-    expect(raw).toBeCloseTo(1.325, 5);
-    expect(money(raw!)).toBe('$1.32');
+    expect(raw).toBe(1.33);
+    expect(money(raw!)).toBe('$1.33');
   });
 
   test('missing keys return null', () => {

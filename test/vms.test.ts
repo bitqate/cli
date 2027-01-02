@@ -414,3 +414,10 @@ test('ssh reaches an IPv6-only VPS', async () => {
   const result = await sshInto(sshCtx(vm, true), VM_ID);
   expect((result.data as any).host).toBe('2001:db8::1');
 });
+
+test('vms os finds a node by its name', async () => {
+  const osCmd = commands.find((c) => c.path.join(' ') === 'vms os')!;
+  const named = createCtx(() => null);
+  const { data } = (await osCmd.run((named as any).ctx ?? named)) as any;
+  expect(data).toHaveLength(1);
+});
