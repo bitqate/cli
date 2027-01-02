@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.2.3](https://github.com/bitqate/cli/compare/v1.2.2...v1.2.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* **cli:** accept a workspace name for transactions ([54c1b2f](https://github.com/bitqate/cli/commit/54c1b2f8698df1dc28d94a5ee49e2614b35ab02d))
+* **cli:** ignore empty token and profile variables ([c2ade09](https://github.com/bitqate/cli/commit/c2ade094e138cfe4f19b6a272efda2be9cc6127d))
+* **cli:** open the page that belongs to a full id ([fa71627](https://github.com/bitqate/cli/commit/fa7162797ea08d4e10e3a386ea3246f9f4b3259e))
+* **cli:** refuse mistyped subcommands and read shortcuts after global flags ([e40f254](https://github.com/bitqate/cli/commit/e40f2545e25fb3295403346ccde45619da56e5e0))
+* **cli:** say what power and auto-renew commands did ([a6ba7b7](https://github.com/bitqate/cli/commit/a6ba7b7a9683932ef89c6f226c28989e1c767f9d))
+* **cli:** warn when logout leaves a token valid and honour dry runs ([b7e70ec](https://github.com/bitqate/cli/commit/b7e70ec2c60089bc2fd81db7925651ecd9dc1e60))
+* **env:** keep a comment after an empty value out of the value ([5be6b51](https://github.com/bitqate/cli/commit/5be6b51dc6b23af6a0b2d0d36d2c4a1762b2d80c))
+* **games:** use working start lines and a password of its own per server ([31bf010](https://github.com/bitqate/cli/commit/31bf0107262c81391f7eacbd2ef2296a68958cbe))
+* **logs:** keep following through stops and outages, and print every import line ([f361ac5](https://github.com/bitqate/cli/commit/f361ac59e72b8d8576b730022fbf7f675a33be3b))
+* **logs:** print lines without a time only once while following ([5bbfd41](https://github.com/bitqate/cli/commit/5bbfd4108a14112ac690b4354a19c9bdb7528b65))
+* **schedules:** accept only real weekday names ([5d2a5fc](https://github.com/bitqate/cli/commit/5d2a5fcf47a17c02082815d059ac7b1ff99dade2))
+* **servers:** end waiting when a deployment has crashed ([628e3b2](https://github.com/bitqate/cli/commit/628e3b2d4cd85074a91384162c99866aed46004b))
+* **servers:** say when the image sets the app port ([9a75fa9](https://github.com/bitqate/cli/commit/9a75fa988aeab864e5e6f547e666fb2542c86c68))
+* **stack:** keep default sizes for resources a bitqate.toml leaves out ([df08168](https://github.com/bitqate/cli/commit/df08168cfec119b908352bb88a3c021c7cd6094d))
+* **stacks:** accept the refuse key of an input ([dbe9c10](https://github.com/bitqate/cli/commit/dbe9c10cfcae782d24def5b2aa370a2eedac9750))
+* **stacks:** name unknown keys and take passwords as typed ([668574d](https://github.com/bitqate/cli/commit/668574d4cd9bfdf1bd975328f36a8b8e150e44e0))
+* **vms:** find templates by node name and round prices like the charge ([7b4570a](https://github.com/bitqate/cli/commit/7b4570aa73c1f73456a0f1a42e606f06b5b9011f))
+
 ## [1.2.2](https://github.com/bitqate/cli/compare/v1.2.1...v1.2.2) (2027-01-02)
 
 
