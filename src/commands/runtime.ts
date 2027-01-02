@@ -364,7 +364,12 @@ function appLines(d: any, ui: any): Renderable {
   const customPort = d.appPort !== null && d.appPort !== undefined;
   const customPath = d.dataPath !== null && d.dataPath !== undefined;
   const detail: [string, string][] = [
-    ['App port', `${d.effectivePort ?? 8000}${customPort ? '' : ' (default)'}`],
+    [
+      'App port',
+      d.effectivePort === null
+        ? 'set by the image'
+        : `${d.effectivePort ?? 8000}${customPort ? '' : ' (default)'}`,
+    ],
     [
       'Data path',
       `${d.effectiveDataPath ?? '/app/data'}${customPath ? '' : ' (default)'}`,
@@ -443,7 +448,7 @@ register({
           checkmark(ui, `App settings for ${name} saved`),
           ui.theme.paint(
             'muted',
-            `App port ${data?.effectivePort ?? 8000} · data path ${data?.effectiveDataPath ?? '/app/data'} - applies on the next deploy or restart`,
+            `App port ${data?.effectivePort === null ? 'set by the image' : (data?.effectivePort ?? 8000)} · data path ${data?.effectiveDataPath ?? '/app/data'} - applies on the next deploy or restart`,
           ),
         ],
       }),
