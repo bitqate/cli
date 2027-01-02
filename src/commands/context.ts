@@ -56,6 +56,11 @@ register({
       ctx.io.theme,
       { ignoreContext: true },
     );
+    if (ctx.flags['dry-run'])
+      return {
+        data: { id: target.id, name: target.name, file: null },
+        render: (d) => ({ lines: [`Would link to ${d.name}`] }),
+      };
     const file = writeServerLink(process.cwd(), target);
     return {
       data: { id: target.id, name: target.name, file },
@@ -83,8 +88,13 @@ register({
         data: { unlinked: false },
         render: () => ({ lines: ['This directory is not linked.'] }),
       };
-    fs.rmSync(link.file);
     const names = linkedServers(link).map((s) => s.name);
+    if (ctx.flags['dry-run'])
+      return {
+        data: { unlinked: false, file: link.file },
+        render: () => ({ lines: [`Would unlink ${names.join(', ')}`] }),
+      };
+    fs.rmSync(link.file);
     return {
       data: { unlinked: true, file: link.file },
       render: () => ({
@@ -365,6 +375,12 @@ register({
     const resp = await ctx.api().get(['servers', id, 'env']);
     const vars: Record<string, string> = resp?.variables ?? {};
     const keys = Object.keys(vars).sort();
+    const count = `${keys.length} variable${keys.length === 1 ? '' : 's'} from ${name} to ${path.relative(process.cwd(), out) || out}`;
+    if (ctx.flags['dry-run'])
+      return {
+        data: { file: out, count: keys.length, written: false },
+        render: () => ({ lines: [`Would write ${count}`] }),
+      };
     fs.writeFileSync(
       out,
       keys.map((k) => dotenvLine(k, vars[k])).join('\n') +
@@ -373,14 +389,7 @@ register({
     );
     return {
       data: { file: out, count: keys.length },
-      render: (d) => ({
-        lines: [
-          check(
-            ctx,
-            `Wrote ${d.count} variable${d.count === 1 ? '' : 's'} from ${name} to ${path.relative(process.cwd(), d.file) || d.file}`,
-          ),
-        ],
-      }),
+      render: () => ({ lines: [check(ctx, `Wrote ${count}`)] }),
     };
   },
 });

@@ -186,7 +186,15 @@ const logoutCommand = (path: string[]) =>
             hint: 'Run bitqate login',
           },
         );
+      const label =
+        profile !== DEFAULT_PROFILE ? ` of profile '${profile}'` : '';
+      if (ctx.flags['dry-run'])
+        return {
+          data: { profile, removed: false, revoked: false },
+          render: () => ({ lines: [`Would log out${label}.`] }),
+        };
       let revoked = false;
+      let stillValid = false;
       if (
         entry.via === 'browser' &&
         entry.token &&
@@ -197,7 +205,11 @@ const logoutCommand = (path: string[]) =>
             'token',
           ]);
           revoked = true;
-        } catch {}
+        } catch (err) {
+          stillValid = !(
+            err instanceof CliError && err.code === 'unauthenticated'
+          );
+        }
       }
       delete config.profiles[profile];
       if (config.current === profile) {
@@ -206,9 +218,15 @@ const logoutCommand = (path: string[]) =>
       saveConfig(config);
       return {
         data: { profile, removed: true, revoked },
-        render: (d, ui) => ({
+        render: (_d, ui) => ({
           lines: [
-            `${ui.theme.paint('success', ui.theme.glyph('check'))} Logged out${d.profile !== DEFAULT_PROFILE ? ` of profile '${d.profile}'` : ''}.`,
+            `${ui.theme.paint('success', ui.theme.glyph('check'))} Logged out${label}.`,
+            ...(stillValid
+              ? [
+                  `${ui.theme.paint('warning', ui.theme.glyph('bang'))} The token could not be revoked and stays valid until it expires.`,
+                  `  Revoke it at ${portalUrl('home')}/settings?tab=api`,
+                ]
+              : []),
           ],
         }),
       };
