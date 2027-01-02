@@ -12,7 +12,7 @@ import {
 } from '../core/power';
 import { resolveOption, resolveResource } from '../core/resolve';
 import { detailToLines, sanitize } from '../core/output';
-import { findGame, gameByEggUrl, GAMES } from '../data/games';
+import { findGame, gameByEggUrl, gameVariables, GAMES } from '../data/games';
 import {
   connectionString,
   databaseForImage,
@@ -647,7 +647,7 @@ register({
         body.eggUrl = g.eggUrl;
         body.image = g.image;
         body.startup = g.startup;
-        body.variables = { ...g.variables };
+        body.variables = gameVariables(g);
       } else if (ctx.flags.dockerfile && !ctx.flags.dir) {
         body.mode = 'dockerfile';
         let content: string;
@@ -963,7 +963,7 @@ register({
         if (current?.server && current.server.egg_url !== eggUrl) {
           body.image = game.image;
           body.startup = game.startup;
-          body.variables = game.variables;
+          body.variables = gameVariables(game);
         }
       }
     }

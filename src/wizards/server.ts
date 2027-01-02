@@ -6,6 +6,7 @@ import { priceMap, serverMonthly } from '../core/pricing';
 import {
   findGame,
   gameByEggUrl,
+  gameVariables,
   OFFERED_GAMES,
   type GameEntry,
 } from '../data/games';
@@ -661,7 +662,7 @@ export async function serverWizard(
   }
 
   const variables: Record<string, string> = {
-    ...(source.game?.variables ?? {}),
+    ...(source.game ? gameVariables(source.game) : {}),
     ...(source.env ?? {}),
   };
   if (ctx.flags.env?.length || ctx.flags['env-file']?.length)

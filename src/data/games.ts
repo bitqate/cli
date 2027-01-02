@@ -1,3 +1,5 @@
+import { randomBytes } from 'crypto';
+
 export interface GameEntry {
   name: string;
   category: string;
@@ -103,7 +105,7 @@ export const GAMES: GameEntry[] = [
       WORLD_SEED: '0',
       RCON_PORT: '28016',
       QUERY_PORT: '28017',
-      RCON_PASS: 'CHANGEME',
+      RCON_PASS: '',
       SAVEINTERVAL: '60',
     },
   },
@@ -120,7 +122,7 @@ export const GAMES: GameEntry[] = [
       SESSION_NAME: 'A BitQate Hosted ARK Server',
       SERVER_MAP: 'TheIsland',
       ARK_PASSWORD: '',
-      ARK_ADMIN_PASSWORD: 'PleaseChangeMe',
+      ARK_ADMIN_PASSWORD: '',
       MAX_PLAYERS: '12',
       RCON_PORT: '27020',
       QUERY_PORT: '27015',
@@ -151,7 +153,7 @@ export const GAMES: GameEntry[] = [
     eggUrl:
       'https://raw.githubusercontent.com/pterodactyl/game-eggs/main/counter_strike/counter_strike_2/egg-counter--strike2.json',
     startup:
-      'LD_LIBRARY_PATH="$HOME/game/bin/linuxsteamrt64:$LD_LIBRARY_PATH" ./game/bin/linuxsteamrt64/cs2 -dedicated $( [ "$VAC_ENABLED" == "1" ] || printf %s \' -insecure\' ) -ip 0.0.0.0 -port {{SERVER_PORT}} -tv_port {{TV_PORT}} -maxplayers {{MAX_PLAYERS}} $( [ "$RCON_ENABLED" == "0" ] || printf %s \' -usercon\' ) +game_mode {{GAME_MODE}} +game_type {{GAME_TYPE}} +map {{SRCDS_MAP}} +hostname "{{SERVER_NAME}}" +sv_password "{{SERVER_PASSWORD}}" +rcon_password "{{RCON_PASSWORD}}" +sv_setsteamaccount {{STEAM_GSLT}}',
+      'LD_LIBRARY_PATH="$HOME/game/bin/linuxsteamrt64:$LD_LIBRARY_PATH" ./game/bin/linuxsteamrt64/cs2 -dedicated $( [ "$VAC_ENABLED" = "1" ] || printf %s \' -insecure\' ) -ip 0.0.0.0 -port {{SERVER_PORT}} -tv_port {{TV_PORT}} -maxplayers {{MAX_PLAYERS}} $( [ "$RCON_ENABLED" = "0" ] || printf %s \' -usercon\' ) +game_mode {{GAME_MODE}} +game_type {{GAME_TYPE}} +map {{SRCDS_MAP}} +hostname "{{SERVER_NAME}}" +sv_password "{{SERVER_PASSWORD}}" +rcon_password "{{RCON_PASSWORD}}" +sv_setsteamaccount {{STEAM_GSLT}}',
     variables: {
       SRCDS_MAP: 'de_dust2',
       MAX_PLAYERS: '12',
@@ -162,6 +164,8 @@ export const GAMES: GameEntry[] = [
       RCON_PASSWORD: '',
       GAME_MODE: '1',
       GAME_TYPE: '0',
+      VAC_ENABLED: '1',
+      RCON_ENABLED: '1',
     },
   },
   {
@@ -172,7 +176,7 @@ export const GAMES: GameEntry[] = [
     eggUrl:
       'https://raw.githubusercontent.com/pterodactyl/game-eggs/main/gmod/egg-garry-s-mod.json',
     startup:
-      './srcds_run -game garrysmod -console -port {{SERVER_PORT}} +ip 0.0.0.0 +host_workshop_collection {{WORKSHOP_ID}} +map {{SRCDS_MAP}} +gamemode {{GAMEMODE}} -strictportbind -norestart +sv_setsteamaccount {{STEAM_TOKEN}} +maxplayers {{MAX_PLAYERS}} -tickrate {{TICKRATE}} $( [ "$LUA_REFRESH" == "1" ] || printf %s \'-disableluarefresh\' )',
+      './srcds_run -game garrysmod -console -port {{SERVER_PORT}} +ip 0.0.0.0 +host_workshop_collection {{WORKSHOP_ID}} +map {{SRCDS_MAP}} +gamemode {{GAMEMODE}} -strictportbind -norestart +sv_setsteamaccount {{STEAM_TOKEN}} +maxplayers {{MAX_PLAYERS}} -tickrate {{TICKRATE}} $( [ "$LUA_REFRESH" = "1" ] || printf %s \'-disableluarefresh\' )',
     variables: {
       SRCDS_MAP: 'gm_flatgrass',
       STEAM_TOKEN: '',
@@ -201,6 +205,15 @@ export const GAMES: GameEntry[] = [
     },
   },
 ];
+
+const GENERATED_PASSWORDS = ['RCON_PASS', 'ARK_ADMIN_PASSWORD'];
+
+export function gameVariables(game: GameEntry): Record<string, string> {
+  const variables = { ...game.variables };
+  for (const key of GENERATED_PASSWORDS)
+    if (key in variables) variables[key] = randomBytes(12).toString('hex');
+  return variables;
+}
 
 export const gameByEggUrl = (url: string): GameEntry | undefined =>
   GAMES.find((g) => g.eggUrl === url);
