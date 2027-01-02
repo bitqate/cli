@@ -6,7 +6,15 @@ export interface ScheduleStep {
   delay_seconds: number;
 }
 
-const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const DAYS = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+];
 const UNITS: Record<string, number> = { s: 1, m: 60, h: 3600 };
 
 export function cronFromFlags(flags: Record<string, any>): string {
@@ -35,7 +43,7 @@ export function cronFromFlags(flags: Record<string, any>): string {
     ).sort((a, b) => a - b);
     return `${minute} ${list.join(',')} * * *`;
   }
-  const day = DAYS.indexOf(every.slice(0, 3));
+  const day = DAYS.findIndex((d) => d === every || d.slice(0, 3) === every);
   if (every === 'weekly') return `${minute} ${hour} * * 0`;
   if (day >= 0) return `${minute} ${hour} * * ${day}`;
   throw usageError(
