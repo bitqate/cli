@@ -67,6 +67,7 @@ async function waitForServerStatus(
   resolved: { id: string; name: string },
   targets: Set<string>,
   label: string,
+  endsOnCrash = false,
 ) {
   return task(
     `${label} ${resolved.name}`,
@@ -82,6 +83,11 @@ async function waitForServerStatus(
           if (targets.has(status)) return { value: server, status };
           if (status === 'suspended')
             throw new CliError('server', "Server entered state 'suspended'");
+          if (endsOnCrash && status === 'crashed')
+            throw new CliError(
+              'server',
+              `${resolved.name} crashed. See: bitqate servers logs ${resolved.id}`,
+            );
           return { value: null, status };
         },
         { timeoutMs: waitTimeoutMs(ctx), label },
@@ -901,12 +907,13 @@ for (const op of ['start', 'stop', 'restart'] as const) {
           }),
         };
       const targets =
-        op === 'stop' ? new Set(['offline']) : new Set(['online']);
+        op === 'stop' ? new Set(['offline', 'crashed']) : new Set(['online']);
       const server = await waitForServerStatus(
         ctx,
         resolved,
         targets,
         POWER_DOING[op],
+        op !== 'stop' && !pending,
       );
       return {
         data: { ...server, ...pullData },
