@@ -109,12 +109,10 @@ export function resolveAuth(
 ): ResolvedAuth {
   const profile =
     opts.profile ??
-    process.env.BITQATE_PROFILE ??
-    config.current ??
-    DEFAULT_PROFILE;
+    (process.env.BITQATE_PROFILE || config.current || DEFAULT_PROFILE);
   const entry = config.profiles[profile];
   const envToken = process.env.BITQATE_TOKEN;
-  const token = envToken ?? entry?.token ?? null;
+  const token = envToken || entry?.token || null;
   const source = envToken ? 'env' : entry?.token ? 'profile' : 'none';
   return { token, profile, source };
 }
